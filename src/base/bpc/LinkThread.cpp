@@ -553,7 +553,7 @@ void CLinkThread::OnRecv(int conindex)
 	int i=0;
 	
 	ret = m_pSockMgr->at(conindex)->OnRecv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
 		OnClose(conindex,"远端关闭，接收数据不完整",__FILE__,__LINE__);
 		return;
@@ -712,15 +712,13 @@ void CLinkThread::OnBpuIsReg(int index,S_BPC_RSMSG &rcvdata)
 			m_pSockMgr->at(index)->OnClose("此组BPU连接已满",__FILE__,__LINE__);
 			return ;
 		}
-		//有可能有多收的数据
-		if (m_pSockMgr->at(index)->m_nRcvBufLen>0)
-		{
-			memcpy(m_pSockMgr->at(bpuindex)->m_sRcvBuffer,m_pSockMgr->at(index)->m_sRcvBuffer,m_pSockMgr->at(index)->m_nRcvBufLen);
-			m_pSockMgr->at(bpuindex)->m_nRcvBufLen = m_pSockMgr->at(index)->m_nRcvBufLen;
-		}
-		
-		m_pSockMgr->at(bpuindex)->SetAccept(m_pSockMgr->at(index)->m_sock,m_pSockMgr->at(index)->m_sAddress);
-
+		//有可能有多收的数据	spu协议规定了先注册，收到应答后才发后续数据，不可能粘包，
+		//if (m_pSockMgr->at(index)->m_nRcvBufLen>0)
+		//{
+		//	memcpy(m_pSockMgr->at(bpuindex)->m_sRcvBuffer,m_pSockMgr->at(index)->m_sRcvBuffer,m_pSockMgr->at(index)->m_nRcvBufLen);
+		//	m_pSockMgr->at(bpuindex)->m_nRcvBufLen = m_pSockMgr->at(index)->m_nRcvBufLen;
+		//}
+		m_pSockMgr->at(bpuindex)->SetAccept(m_pSockMgr->at(index)->m_sock, m_pSockMgr->at(index)->m_sAddress);
 		m_pLog->LogMp(LOG_DEBUG,__FILE__,__LINE__,"连接ip[%s] index[%d] socket[%d]转为BPU连接[%d] BPU组[%s]",\
 			m_pSockMgr->at(index)->m_sAddress,index,m_pSockMgr->at(index)->m_sock,bpuindex,rcvdata.sMsgBuf->sBuffer);
 		//置当前这个连接为空闲，accept可以加放了
@@ -747,13 +745,13 @@ void CLinkThread::OnBpuIsReg(int index,S_BPC_RSMSG &rcvdata)
 		if (m_pRes->g_nRegisterMode == REGISTERMODE_NONE || m_pRes->g_nRegisterMode == REGISTERMODE_STATIC)
 		{
 			m_pLog->LogMp(LOG_WARNNING,__FILE__,__LINE__,"BPC配置无须BPU注册");
-			m_pSockMgr->at(bpuindex)->m_bChecked = true;//置连接为已检查
 			rcvdata.sMsgBuf->sDBHead.nLen = 0;
 			rcvdata.sMsgBuf->sDBHead.cZip = 0;
 			rcvdata.sMsgBuf->sDBHead.cRaflag = 1;
 			rcvdata.sMsgBuf->sBpcHead.nBpcLen = DREBHEADLEN;
 			rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nRetCode = ERR_BPC_NOREGISTER;
 			m_pSockMgr->at(bpuindex)->SendMsg(rcvdata);
+			m_pSockMgr->at(bpuindex)->m_bChecked = true;//置连接为已检查
 			return;
 		}
 		else //返回是否要注册
@@ -769,6 +767,7 @@ void CLinkThread::OnBpuIsReg(int index,S_BPC_RSMSG &rcvdata)
 			rcvdata.sMsgBuf->sDBHead.nLen = strlen(rcvdata.sMsgBuf->sBuffer);
 			rcvdata.sMsgBuf->sBpcHead.nBpcLen = DREBHEADLEN + rcvdata.sMsgBuf->sDBHead.nLen;
 			m_pSockMgr->at(bpuindex)->SendMsg(rcvdata);
+			m_pSockMgr->at(bpuindex)->m_bChecked = true;//置连接为已检查
 		}
 	}
 	else //无此bpu组

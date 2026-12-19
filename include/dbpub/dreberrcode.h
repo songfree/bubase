@@ -46,4 +46,14 @@
 #define  ERR_BPU_MONITORDATA      44   //BPU监控数据不符
 #define  ERR_MONITOR_DOWNLOAD     45   //下载文件出错
 #define  ERR_MONITOR_UPLOAD       46   //上传文件出错
+
+#define  ERR_CGATE_SIGN             101   //网关签名失败
+#define  ERR_CGATE_GETLOCALPUBKEY   102   //取本地公钥失败
+#define  ERR_CGATE_GETLOCALCERT     103   //取本地证书序列号失败
+#define  ERR_CGATE_DATALEN          104   //网关数据报文不符
+#define  ERR_CGATE_SUBSCRIBE         105   //网关订阅失败
+#define  ERR_CGATE_POOLMALLOC       107   //网关分配内存出错
+#define  ERR_CGATE_NOLOGIN          108   //网关连接未登录
+#define  ERR_CGATE_CHECKCERT        109   //网关验签失败
+#define  ERR_CGATE_GETCLIENTCERT    110   //网关验签取对端证书序列号失败
 #endif // !defined(AFX_DREBERRCODE_H__FD1208CA_2314_4920_98EA_D003257FD554__INCLUDED_)

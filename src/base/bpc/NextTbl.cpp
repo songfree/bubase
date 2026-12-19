@@ -69,7 +69,7 @@ bool CNextTbl::Select(int nodeid,int privateid,int serial,S_NEXT_TBL &fn)
 	fn.nNodeId = m_table.m_table[id].nNodeId;
 	fn.nNodePrivateId = m_table.m_table[id].nNodePrivateId;
 	fn.nDrebSerial = m_table.m_table[id].nDrebSerial;
-	fn.nFileSerial = m_table.m_table[id].nDrebSerial;
+	fn.nFileSerial = m_table.m_table[id].nFileSerial;
 	fn.nTime = m_table.m_table[id].nTime;
 	return true;
 }

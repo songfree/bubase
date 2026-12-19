@@ -23,7 +23,7 @@ CBF_DrebServerApi::CBF_DrebServerApi()
 
 CBF_DrebServerApi::~CBF_DrebServerApi()
 {
-
+	StopApi();
 }
 
 bool CBF_DrebServerApi::Init(const char *conxmlfile,CDrebMsgProcBase* spi)
@@ -93,6 +93,8 @@ int CBF_DrebServerApi::SendMsg(DREBSAPI_COMMSTRU smsg)
 	}
 	sdata.index = smsg.index;
 	bzero(&(sdata.sMsgBuf->sBpcHead),BPCHEADLEN);
+	// Preserve the caller-selected reply connection; the routing layer reads this header field.
+	sdata.sMsgBuf->sBpcHead.nIndex = smsg.index;
 	memcpy(&(sdata.sMsgBuf->sDBHead),&(smsg.sDBHead),DREBHEADLEN);
 	if (smsg.sDBHead.nLen>0 && smsg.sDBHead.nLen < BPUDATASIZE )
 	{
@@ -397,7 +399,7 @@ bool CBF_DrebServerApi::MonitorInfo(S_BPC_RSMSG &rcvdata)
 		
 	}
 		
-	int len = DREBDATASIZE;
+	int len = BPUDATASIZE;
 	if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer,len))
 	{
 		sprintf(rcvdata.sMsgBuf->sBuffer,"缓冲不足，请下载bpcinfo.txt查看");
@@ -458,7 +460,7 @@ bool CBF_DrebServerApi::MonitorHost(S_BPC_RSMSG &rcvdata)
 	}
 	
 	
-	int len = DREBDATASIZE;
+	int len = BPUDATASIZE;
 	if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer,len))
 	{
 		sprintf(rcvdata.sMsgBuf->sBuffer,"缓冲不足，请下载bpchost.txt查看");
@@ -488,7 +490,7 @@ bool CBF_DrebServerApi::MonitorBpu(S_BPC_RSMSG &rcvdata)
 	//BPU信息
 	xmlpack.AddNodeByPath("Monitor",false,"BPU列表",false,"");
 
-	int len = DREBDATASIZE;
+	int len = BPUDATASIZE;
 	if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer,len))
 	{
 		sprintf(rcvdata.sMsgBuf->sBuffer,"缓冲不足，请下载bpcbpu.txt查看");
@@ -516,7 +518,7 @@ bool CBF_DrebServerApi::MonitorReport(S_BPC_RSMSG &rcvdata)
 	xmlpack.SetNodeValueByPath("Monitor/启动时间",false,m_pRes.g_sStartDateTime,false);
 	char tmpchar[100];
 	char nodename[200];
-	int len = DREBDATASIZE;
+	int len = BPUDATASIZE;
 	if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer,len))
 	{
 		sprintf(rcvdata.sMsgBuf->sBuffer,"缓冲不足，请下载bpureport.txt查看");

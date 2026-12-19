@@ -790,7 +790,7 @@ void CSocketInfo::SetAccept(SOCKET_HANDLE sock,const char *address)
 	m_sock = sock;
 	m_bChecked = false;
 	m_bNeedread = true;
-	m_nConntime = time(NULL);
+	m_nConntime = CBF_Date_Time::GetTickCount();
 	strcpy(m_sAddress,address);
 	m_datetime.Update();
 	m_datetime.ToCharDate(m_cCreateDate);

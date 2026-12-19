@@ -95,7 +95,7 @@ public:
 	int           g_nDataLogLevel;//data日志级别
 	int           g_nCrcFlag; //crc校验标志  0不校验不生成  1校验 生成
 
-	int           g_nZipFlag; //是否压缩  0不压，1压缩
+	int           g_nZipFlag; //0不压缩，1按收益压缩，2强制压缩
 
 	int           g_nUseCert;//是否使用证书 0不使用 1使用
 

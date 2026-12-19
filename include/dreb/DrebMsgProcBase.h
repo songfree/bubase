@@ -417,7 +417,7 @@ protected:
 		rcvdata.sMsgBuf->sDBHead.nLen = len;
 		m_pDrebApi->GetLogPoint()->LogBin(LOG_DEBUG+1,__FILE__,__LINE__,"监控通知",rcvdata.sMsgBuf->sBuffer,rcvdata.sMsgBuf->sDBHead.nLen);
 		//发给总线	
-		rcvdata.sMsgBuf->sBpcHead.nIndex = 100;
+		rcvdata.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 		m_pDrebApi->SendMsg(rcvdata);
 		return;
 	}

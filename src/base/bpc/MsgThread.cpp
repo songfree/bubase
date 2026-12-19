@@ -116,11 +116,10 @@ void CMsgThread::DispatchExtCall(S_BPC_RSMSG &rcvdata)
         m_pLog->LogMp(LOG_DEBUG, __FILE__, __LINE__, "发送监控通知");
     }
 	int fundno = rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo;
-	rcvdata.sMsgBuf->sBpcHead.nIndex=100;
+	rcvdata.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 	if (m_pDrebApi->SendMsg(rcvdata)<0)
 	{
 		m_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__,"发送功能号[%d]失败", fundno);
-        m_pMemPool->PoolFree(rcvdata.sMsgBuf);
 		rcvdata.sMsgBuf = NULL;
 	}
 	return;
@@ -129,16 +128,15 @@ void CMsgThread::DispatchExtCall(S_BPC_RSMSG &rcvdata)
 void CMsgThread::DispatchTrans(S_BPC_RSMSG &rcvdata)
 {
 	m_pLog->LogBin(LOG_DEBUG+2,__FILE__,__LINE__,"收到TRANS数据",rcvdata.sMsgBuf->sBuffer,rcvdata.sMsgBuf->sDBHead.nLen);
-	rcvdata.sMsgBuf->sBpcHead.nIndex = 100;
+	rcvdata.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 	//songfree 20180328 add 转移使用a_cNodePrivateId来标识，总线收到判断此标识，不对s_info进行重置
 	rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_cNodePrivateId = 100;
 	//add end
 	int fundno= rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo;
-    rcvdata.sMsgBuf->sBpcHead.nIndex = 100;
+    rcvdata.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
     if (m_pDrebApi->SendMsg(rcvdata)<0)
     {
         m_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__, "发送功能号[%d]失败", fundno);
-        m_pMemPool->PoolFree(rcvdata.sMsgBuf);
         rcvdata.sMsgBuf = NULL;
     }
 	
@@ -250,6 +248,7 @@ void CMsgThread::DispatchBpuReg(S_BPC_RSMSG &rcvdata)
 	int len = sizeof(S_BPU_FUNC_REG)-sizeof(S_BPU_FUNCINFO);
 	funcdata = (S_BPU_FUNCINFO *)(rcvdata.sMsgBuf->sBuffer+len );
 	S_FUNCINFO_TBL fn;
+	int nRegNum= regdata->nFuncNum;
 	m_pLog->LogMp(LOG_DEBUG,__FILE__,__LINE__,"注册交易 BPU组[%s]",rcvdata.sBpuGroupName);
 	for (int i=0 ; i<regdata->nFuncNum ; i++)
 	{
@@ -276,7 +275,7 @@ void CMsgThread::DispatchBpuReg(S_BPC_RSMSG &rcvdata)
 	rcvdata.sMsgBuf->sDBHead.cRaflag = 1;
 	rcvdata.sMsgBuf->sBpcHead.nBpcLen = DREBHEADLEN;
 	rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nRetCode = SUCCESS;
-	m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->m_bChecked = true;
+	int  nBpuIndex = rcvdata.sMsgBuf->sBpcHead.nBpuIndex;
 	m_pRes->g_vBpuGroupInfo[m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->m_nBpuGroupIndex].g_bIsReg = true;
 	nRet = m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->SendMsg(rcvdata);
     if (nRet == -101)
@@ -284,8 +283,8 @@ void CMsgThread::DispatchBpuReg(S_BPC_RSMSG &rcvdata)
         m_pMemPool->PoolFree(rcvdata.sMsgBuf);
         rcvdata.sMsgBuf = NULL;
     }
-	
-	if (regdata->nFuncNum>0)
+	m_pSockMgr->at(nBpuIndex)->m_bChecked = true;
+	if (nRegNum > 0 )
 	{
 		if  (m_pRes->g_nRegisterMode != REGISTERMODE_NONE) 
 		{
@@ -453,10 +452,9 @@ void CMsgThread::Dispatch2BpuGroup(S_BPC_RSMSG &rcvdata)
 		rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nRetCode = ERR_FUNCNOTFUND;
 		rcvdata.sMsgBuf->sDBHead.cRaflag = 1;
 		rcvdata.sMsgBuf->sDBHead.nLen = 0;
-		nRet = m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nIndex)->SendMsg(rcvdata);
-        if (nRet == -101)
+		nRet = m_pDrebApi->SendMsg(rcvdata);
+        if (nRet < 0)
         {
-            m_pMemPool->PoolFree(rcvdata.sMsgBuf);
             rcvdata.sMsgBuf = NULL;
         }
 		return;

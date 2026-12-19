@@ -169,14 +169,16 @@ CIXmlNode * CXmlNode::GetParentNode()
 }
 void CXmlNode::SetNodeName(std::string nodename, bool isTransSign)
 {
+	std::string oldname = m_sNodeName;
 	m_sNodeName = nodename;
 	if (isTransSign)
 	{
 		XmlputTransSign(m_sNodeName);
 	}
-	if (m_sNodeName.compare(nodename)!=0)
+	if (m_sNodeName.compare(oldname)!=0)
 	{
-		if (m_bIsUseIndex) //若使用索引，重建索引
+		CXmlNode *pnode = (CXmlNode *)GetParentNode();
+		if (pnode != NULL && pnode->GetNodeIndexFlag()) //若父节点使用索引，重建索引
 		{
 			ReCreateIndex();
 		}
@@ -845,7 +847,7 @@ int CXmlNode::GetNodeDataLen(int &xmldatalen,int layer)
 int CXmlNode::ToString(std::string &xmlstring,int layer)
 {
 	int ret;
-	int buflen;
+	int buflen=0;
 	char *buffer=NULL;
 	ret = GetNodeDataLen(buflen,layer);
 	buffer = (char *)malloc(buflen+2);
@@ -918,7 +920,7 @@ bool CXmlNode::NodeCopy(CXmlNode *srcnode)
 	DeleteAllChild();
 	ClearAllAttribute();
 	//复制节点名称值及类型
-	m_sNodeName = srcnode->GetNodeName(false);
+	SetNodeName(srcnode->GetNodeName(false),false);
 	m_sNodeValue = srcnode->GetNodeValue(false);
 	m_nNodeType = srcnode->GetNodeType();
 	m_bIsExpand = srcnode->GetNodeExpandFlag();
@@ -968,6 +970,10 @@ void CXmlNode::CreateNodeAttrIndex()
 	if (m_index == NULL)
 	{
 		m_index = new CXmlNodeIndex();
+	}
+	else
+	{
+		m_index->Clear();
 	}
 	m_bIsUseIndex = true;
 	

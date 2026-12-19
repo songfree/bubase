@@ -546,7 +546,7 @@ void CLinkThread::OnRecv(int conindex)
 		return;
 	}
 	ret = m_pSockMgr->at(conindex)->OnRecv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
 		sprintf(tmpchar,"%s 远端关闭，接收数据不完整 ret=[%d]",m_pSockMgr->at(conindex)->m_sAddress,ret);
 		OnClose(conindex,tmpchar,__FILE__,__LINE__);

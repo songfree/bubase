@@ -1117,8 +1117,8 @@ int CBF_Des::Uncryptchar(char *buf,int &buflen ,const char *key)
 }
 bool CBF_Des::Encrypt(char *data, int &datalen, const char *key)
 {
-	char *dspdata = (char *)malloc(datalen*3+8);
-	bzero(dspdata,sizeof(datalen*3+8));
+	char *dspdata = (char *)malloc(datalen*3+16);
+	bzero(dspdata,sizeof(datalen*3+16));
 	HEX_2_DSP(data,dspdata,datalen);
 	datalen = datalen *2;
 	

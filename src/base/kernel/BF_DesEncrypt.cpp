@@ -1,4 +1,5 @@
 #include "BF_DesEncrypt.h"
+#include "BF_DesCore.h"
 
 
 int ENCRYPT_H_pc1[56]={
@@ -821,127 +822,79 @@ void CBF_DesEnctypt::s_box(char *aa,char *bb)
 /*对字串进行加密*/
 int CBF_DesEnctypt::encrypt64(char *buf,int &buflen,const char *key)
 {
-	if (buflen <=0)
-	{
-		return -1;
-	}
-	int ret,ret1;
-	char *p=NULL;
-	unsigned char *pp=NULL;
-	unsigned char tmp[9];
-	unsigned char tmpout[17];
-	unsigned char key2[9];
-	memset(tmp,0,sizeof(tmp));
-	memset(key2,0,sizeof(key2));
-	memcpy(key2,key,8);
-	p = buf;
-	char *pdata = (char *)malloc(buflen+20);
-	if (pdata == NULL)
-	{
-		return -1;
-	}
-	bzero(pdata,buflen+20);
-	sprintf(pdata,"%08d",buflen);//前面8字节存原来数据的长度
-	pp = (unsigned char *)pdata ;
-	ret=0;//指向buf数据长度
-	ret1=8;//指向pdata的数据长度后面
-	pp = pp + 8; //指针移向长度后面
-	while (ret<buflen)
-	{
-		memset(tmp,0,sizeof(tmp));//存放每次8个字节长度的数据
-		if (ret +8 <= buflen)
-		{
-			memcpy(tmp,p,8);
-		}
-		else
-		{
-			memcpy(tmp,p,buflen-ret);
-		}
-		memset(tmpout,0,sizeof(tmpout));//存放每次8字节加密的结果
-		DES64(tmp,tmpout,key2,0);//调用nsdes
-		tmpout[8]=0;
-		memcpy(pp,tmpout,8);
-		pp = pp + 8;
-		p = p+8;
-		ret = ret+8;
-		ret1 = ret1 +8;
-	}
-	memcpy(buf,pdata,ret1);
-	free(pdata);
-	pdata = NULL;
-	buf[ret1]=0;
-	buflen = ret1;
-	p = NULL;
-	pdata = NULL;
-	return ret1;
-	
+    // 沿用调用约定：调用方须预留 8 + 向上对齐到 8 字节的正文 + 1 字节 NUL。
+    // 长度头固定为 8 位十进制数字；过长数据不能生成原协议可表示的报文。
+    if (buf == NULL || key == NULL || buflen <= 0 || buflen > 99999999)
+    {
+        return -1;
+    }
+    const int plainLen = buflen;
+    const int cipherLen = (plainLen + 7) & ~7;
+    const int totalLen = cipherLen + 8;
+    unsigned int roundKeys[32];
+    bf_kernel_des::PrepareKey((const unsigned char *)key, false, roundKeys);
+
+    // 先为明文长度头让位，再补齐末块；原本已对齐时不额外增加分组。
+    // 直接使用调用方缓冲，不再逐报文 malloc/free，也不修改导出类布局。
+    memmove(buf + 8, buf, plainLen);
+    memset(buf + 8 + plainLen, 0, cipherLen - plainLen);
+    int length = plainLen;
+    for (int i = 7; i >= 0; --i)
+    {
+        buf[i] = (char)('0' + length % 10);
+        length /= 10;
+    }
+    for (int offset = 8; offset < totalLen; offset += 8)
+    {
+        bf_kernel_des::ProcessBlock((const unsigned char *)buf + offset,
+                                   (unsigned char *)buf + offset, roundKeys);
+    }
+    buf[totalLen] = 0; // 保留旧接口的附加 NUL，不计入报文长度。
+    buflen = totalLen;
+    return totalLen;
 }
+
 /*对字串进行解密*/
-int CBF_DesEnctypt::unencrypt64(char *buf,int &buflen ,const char *key)
+int CBF_DesEnctypt::unencrypt64(char *buf,int &buflen,const char *key)
 {
-	if (buflen <=8)
-	{
-		return -1;
-	}
-	int ret;
-	char *p=NULL;
-	unsigned char *pp=NULL;
-	unsigned char tmp[17];
-	unsigned char tmpout[17];
-	unsigned char key2[9];
-	char pHead[9];//加密的头 前8字节为原加密前的数据长度
-	memset(key2,0,sizeof(key2));
-	memcpy(key2,key,8);
-	memset(pHead,0,sizeof(pHead));
-	memcpy(pHead,buf,8);
-	pHead[8]=0;
-	int datalen = atoi(pHead);
-	if (datalen <=0)
-	{
-		fprintf(stderr,"要解密的数据长度不符[%d]",buflen);
-		return -102;
-	}
-	if (buflen%8 != 0)
-	{
-		fprintf(stderr,"要解密的数据长度不符[%d]",buflen);
-		return -100;
-	}
-	if (datalen>buflen)
-	{
-		fprintf(stderr,"要解密的数据头[%d]和数据长度[%d]不符",datalen,buflen);
-		return -101;
-	}
-	buflen = buflen -8;//加密的数据长度
-	p = buf;
-	p = p+8;//指向加密数据
-	pp = (unsigned char *)buf ;//指向解密数据
-	ret=0;
-	while (ret<buflen)
-	{
-		memset(tmp,0,sizeof(tmp));
-		memset(tmpout,0,sizeof(tmpout));
-		if (ret +8 <= buflen)
-		{
-			memcpy(tmp,p,8);
-		}
-		else
-		{
-			memcpy(tmp,p,buflen-ret);
-		}
-		DES64(tmp,tmpout,key2,1);//调用nsdes
-		tmp[8]=0;
-		tmpout[8]=0;
-		memcpy(pp,tmpout,8);
-		pp = pp + 8;
-		p = p+8;
-		ret = ret+8;
-		
-	} 
-	buflen = datalen ;
-	buf[datalen]=0;
-	p = NULL;
-	pp = NULL;
-	return datalen;
+    if (buf == NULL || key == NULL || buflen <= 8)
+    {
+        return -1;
+    }
+    if ((buflen & 7) != 0)
+    {
+        return -100;
+    }
+    // 长度头不参与 DES 运算；按字节解析，不能用密文中的 NUL 判断长度。
+    int plainLen = 0;
+    for (int i = 0; i < 8; ++i)
+    {
+        if (buf[i] < '0' || buf[i] > '9')
+        {
+            return -102;
+        }
+        plainLen = plainLen * 10 + buf[i] - '0';
+    }
+    if (plainLen <= 0)
+    {
+        return -102;
+    }
+    const int cipherLen = buflen - 8;
+    if (plainLen > cipherLen)
+    {
+        return -101;
+    }
+    unsigned int roundKeys[32];
+    bf_kernel_des::PrepareKey((const unsigned char *)key, true, roundKeys);
+    // 每次读完整个输入块后才写输出；向前覆盖长度头不影响尚未读取的密文。
+    for (int offset = 0; offset < cipherLen; offset += 8)
+    {
+        bf_kernel_des::ProcessBlock((const unsigned char *)buf + 8 + offset,
+                                   (unsigned char *)buf + offset, roundKeys);
+    }
+    buf[plainLen] = 0;
+    buflen = plainLen;
+    return plainLen;
 }
 
 void CBF_DesEnctypt::DES64(unsigned char *source,unsigned char *dest,unsigned char *key,unsigned char flag)

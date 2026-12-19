@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "BF_CommDataLog.h"
+#include <chrono>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -59,6 +60,8 @@ void CBF_CommDataLog::ExitThreadInstance()
 int CBF_CommDataLog::Run()
 {
 	char *data=NULL;
+	unsigned int pending = 0;
+	std::chrono::steady_clock::time_point lastFlush = std::chrono::steady_clock::now();
 	
 	m_pDate.Update();
 	while (!m_bIsExit)
@@ -109,7 +112,7 @@ int CBF_CommDataLog::Run()
 				}
 			}
 		}
-		if (m_pQueue.GetData(data,200))
+		if (m_pQueue.GetData(data,50))
 		{
 			m_pDate.Update();
 			//写入日期
@@ -117,10 +120,27 @@ int CBF_CommDataLog::Run()
 			{
 				m_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"写文件出错");
 			}
+			++pending;
+			// 错误报文保持立即刷新；普通报文允许短时合并写入，降低逐条 fflush 开销。
+			if ((unsigned char)data[0] == 1 || (unsigned char)data[0] == 3)
+			{
+				FlushLogFiles();
+				pending = 0;
+				lastFlush = std::chrono::steady_clock::now();
+			}
 			m_pMemPool.PoolFree(data);
 			data = NULL;
 		}
+		const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		if (pending != 0 && (pending >= 64 ||
+		    std::chrono::duration_cast<std::chrono::milliseconds>(now - lastFlush).count() >= 100))
+		{
+			FlushLogFiles();
+			pending = 0;
+			lastFlush = now;
+		}
 	}
+	FlushLogFiles();
 	return 0;
 }
 
@@ -660,7 +680,7 @@ bool CBF_CommDataLog::WriteDrebLog(char *logdata)
 		m_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"写入日志失败%s失败",m_sDrebLogFilePathName);
 		return false;
 	}
-	fflush(m_pDrebFile);
+	// 刷新由日志线程按批次统一执行；fclose 在文件轮转时也会刷新。
 	if (m_nMaxLogSize >0 && m_nCurDrebLogSize > m_nMaxLogSize)
 	{
 		//切换日志
@@ -700,7 +720,7 @@ bool CBF_CommDataLog::WriteDrebErrLog(char *logdata)
 		m_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"写入日志失败%s失败",m_sDrebErrLogFilePathName);
 		return false;
 	}
-	fflush(m_pDrebErrFile);
+	// 刷新由日志线程按批次统一执行；fclose 在文件轮转时也会刷新。
 	if (m_nMaxLogSize >0 && m_nCurDrebErrLogSize > m_nMaxLogSize)
 	{
 		//切换日志
@@ -740,7 +760,7 @@ bool CBF_CommDataLog::WriteBpcLog(char *logdata)
 		m_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"写入日志失败%s失败",m_sBpcLogFilePathName);
 		return false;
 	}
-	fflush(m_pBpcFile);
+	// 刷新由日志线程按批次统一执行；fclose 在文件轮转时也会刷新。
 	if (m_nMaxLogSize >0 && m_nCurBpcLogSize > m_nMaxLogSize)
 	{
 		//切换日志
@@ -780,7 +800,7 @@ bool CBF_CommDataLog::WriteBpcErrLog(char *logdata)
 		m_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"写入日志失败%s失败",m_sBpcLogFilePathName);
 		return false;
 	}
-	fflush(m_pBpcErrFile);
+	// 刷新由日志线程按批次统一执行；fclose 在文件轮转时也会刷新。
 	if (m_nMaxLogSize >0 && m_nCurBpcErrLogSize > m_nMaxLogSize)
 	{
 		//切换日志
@@ -840,7 +860,7 @@ void CBF_CommDataLog::ClearQueueAndClose()
 			OpenBpcErrLogFile();
 			
 		}
-		if (m_pQueue.GetData(data))
+		if (data != NULL)
 		{
 			m_pDate.Update();
 			//写入日期
@@ -883,4 +903,16 @@ void CBF_CommDataLog::SetLogLevel(int loglevel)
 int CBF_CommDataLog::GetLogLevel()
 {
 	return m_nLogLevel;
+}
+
+void CBF_CommDataLog::FlushLogFiles()
+{
+	FILE *files[] = {m_pDrebFile, m_pDrebErrFile, m_pBpcFile, m_pBpcErrFile};
+	for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); ++i)
+	{
+		if (files[i] != NULL && fflush(files[i]) != 0)
+		{
+			m_pLog.LogMp(LOG_ERROR, __FILE__, __LINE__, "刷新报文日志失败");
+		}
+	}
 }

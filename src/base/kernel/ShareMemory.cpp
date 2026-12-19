@@ -110,18 +110,6 @@ key_t CShareMemory::myftok(const char* path, int ID)
 	{
 		return -1;
 	}
-	int  handle = sh_open(path, O_RDWR, SH_DENYNO);
-	if (handle == -1)
-	{
-		handle = sh_open(path, O_CREAT | O_RDWR, SH_DENYNO);
-		if (handle == -1)
-		{
-			printf("sh_open error,please check user limit!");
-			return -2;
-		}
-	}
-	close(handle);
-
 #ifdef _WINDOWS
 	return (1);
 #else
@@ -173,9 +161,9 @@ void* CShareMemory::Open(const char* name, INT64_ shmsize)
 		snprintf(m_szmsg, sizeof(m_szmsg), "Open: name is NULL");
 		return NULL;
 	}
-	char buf[256];
+	char buf[400];
 	Close();
-	sprintf(buf, "%s.shm", name);
+	snprintf(buf,399, "%s.shm", name);
 	m_fileno = sh_open(buf, O_CREAT | O_RDWR, SH_DENYNO);
 	if (m_fileno == -1)
 	{
@@ -229,7 +217,7 @@ void* CShareMemory::Open(const char* name, INT64_ shmsize)
 	SIZE_T viewSize = 0;
 	if (shmsize > 0)
 	{
-		if ((INT64_)shmsize > (INT64_)(SIZE_T)-1)
+		if ((UINT64_)shmsize > (UINT64_)((SIZE_T)-1))
 		{
 			// 32 位进程地址空间不够，明确报错而不是静默截断
 			snprintf(m_szmsg, sizeof(m_szmsg),

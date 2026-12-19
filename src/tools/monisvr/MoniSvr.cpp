@@ -406,6 +406,11 @@ int CMoniSvr::NodeReport(PBPCCOMMSTRU data)
 					continue;
 				}
 				nDiskTotal = atol(tmpattr->GetAttrValue(false).c_str());
+				if (nDiskTotal <= 1)
+				{
+                    tmpnode = (CXmlNode*)tmpnode->getNextSibling();
+                    continue;
+				}
 				tmpattr = tmpnode->GetAttribute("used",false);
 				if (tmpattr == NULL)
 				{

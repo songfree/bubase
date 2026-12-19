@@ -281,7 +281,7 @@ void CPuThread::OnRecv(int conindex)
 	int i=0;
 	
 	ret = m_pSockMgr->at(conindex)->OnRecv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
 		OnClose(conindex,"远端关闭，接收数据不完整",__FILE__,__LINE__);
 		return;
@@ -403,19 +403,20 @@ void CPuThread::ProcessBpu(S_BPC_RSMSG &rcvdata)
 
 void CPuThread::DispatchBuFree(S_BPC_RSMSG &rcvdata)
 {
-	if (m_pSockMgr->AffirmIndex(rcvdata.index))
+    if (rcvdata.sMsgBuf->sDBHead.cRaflag == 1)
+    {
+        //bpu的PING应答
+        m_pMemPool->PoolFree(rcvdata.sMsgBuf);
+        rcvdata.sMsgBuf = NULL;
+        return;
+    }
+	if (m_pSockMgr->AffirmIndex(rcvdata.sMsgBuf->sBpcHead.nBpuIndex))
 	{
 		m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->SetBpuFreeFlag(true);
 //		m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"BPU连接[%d] ",rcvdata.sMsgBuf->sBpcHead.nBpuIndex);
 //		m_pLog->LogMp(LOG_DEBUG+1,__FILE__,__LINE__,"BPU index[%d] 状态为空闲",rcvdata.sMsgBuf->sBpcHead.nBpuIndex);
 	}
-	if (rcvdata.sMsgBuf->sDBHead.cRaflag == 1)
-	{
-		//bpu的PING应答
-		m_pMemPool->PoolFree(rcvdata.sMsgBuf);
-	 	rcvdata.sMsgBuf = NULL;
-		return;
-	}
+	
 
 	if (m_pRes->g_vBpuGroupInfo[m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->m_nBpuGroupIndex].g_bIsAnsPing)
 	{

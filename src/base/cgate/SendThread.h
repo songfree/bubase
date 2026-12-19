@@ -57,7 +57,19 @@ private:
 	// 描述  : 退出线程要做的工作,线程退出时调用一次
 	virtual void ExitThreadInstance();
 
-	bool ZipBuf(PSOCKET_POOL_DATA info,PCGATE_COMMSTRU  data,int nZipFlag);
+	// 只复制加密所需的会话数据；不能把含互斥量/队列的整个连接对象复制到锁外。
+	struct S_SEND_SESSION
+	{
+		unsigned int s_nIndex;
+		unsigned int s_nTimestamp;
+		SOCKADDR_IN s_pSocketAddr;
+		char s_sSessionKey[49];
+		unsigned short s_nEncryptPubKeyLen;
+		char s_sEncryptPubKey[2049];
+	};
+	bool CaptureSession(S_CGATE_SMSG *msg, S_SEND_SESSION &session);
+	bool Encrypt(S_CGATE_SMSG *msg, const S_SEND_SESSION &session);
+	bool ZipBuf(const S_SEND_SESSION *info, PCGATE_COMMSTRU data, int nZipFlag);
 
 	bool UnzipDrebBuf(S_CGATE_SMSG& data);
 protected:
@@ -79,7 +91,7 @@ protected:
 	char          m_sDestBuffer[CLIENTDATASIZE+2];//针对客户端数据的解密解压缩的目的
 
 	void SendBCMsg(S_CGATE_SMSG *msg);	       //发送行情广播
-	void SendSingleBcMsg(S_CGATE_SMSG *msg,bool islock=true);   //发送一条
+	void SendSingleBcMsg(S_CGATE_SMSG *msg, bool islock = true, const CGATE_HEAD *wireHead = NULL);   //发送一条
 	void SendMsg(S_CGATE_SMSG *msg);		   //发送应答及推送
 	void SendSubscribeMsg(S_CGATE_SMSG* msg);	 //发送订阅信息
 
@@ -106,6 +118,8 @@ protected:
 	// 参数  : CGATE_HEAD &head
 	// 描述  : 字节序转成通讯格式并生成crc校验位
 	void Endian2CommCrc(CGATE_HEAD &head);
+
+	bool IsLoginReply(const S_CGATE_SMSG* msg);
 
 };
 

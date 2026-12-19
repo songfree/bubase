@@ -659,6 +659,7 @@ bool CBF_SocketTcp::Listen(unsigned short port, unsigned int queuenum, const cha
 	long blockflag=0;
 	long reuseflag=1;
 	struct sockaddr_in iaddr;
+	struct sockaddr_in6 iaddr6;
 	struct sockaddr_un uaddr;
 	int ret;
 	m_nSocketType = BF_SOCKET_SERVER;
@@ -671,17 +672,39 @@ bool CBF_SocketTcp::Listen(unsigned short port, unsigned int queuenum, const cha
 		case AF_INET:
 		case AF_INET6:
 		case AF_UNSPEC:	   //增加ipv6的支持
-			memset( &iaddr, 0,sizeof(iaddr) );
-			iaddr.sin_family = m_nAddressFamily;
-			if (localip == NULL)
+			if (m_nAddressFamily == AF_INET6)
 			{
-				iaddr.sin_addr.s_addr = htonl(INADDR_ANY);
+				memset( &iaddr6, 0,sizeof(iaddr6) );
+				iaddr6.sin6_family = AF_INET6;
+				if (localip != NULL)
+				{
+					if (inet_pton(AF_INET6, localip, &iaddr6.sin6_addr) != 1)
+					{
+#if defined(_WINDOWS)
+						WSASetLastError(WSAEINVAL);
+#else
+						errno = EINVAL;
+#endif
+						GetLastErrorInfo();
+						return false;
+					}
+				}
+				iaddr6.sin6_port = htons(port);
 			}
 			else
 			{
-				inet_pton(m_nAddressFamily, localip, &iaddr.sin_addr);
+				memset( &iaddr, 0,sizeof(iaddr) );
+				iaddr.sin_family = m_nAddressFamily;
+				if (localip == NULL)
+				{
+					iaddr.sin_addr.s_addr = htonl(INADDR_ANY);
+				}
+				else
+				{
+					inet_pton(m_nAddressFamily, localip, &iaddr.sin_addr);
+				}
+				iaddr.sin_port = htons(port);
 			}
-			iaddr.sin_port = htons(port);
 #if defined(_WINDOWS)
 			setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char *)&reuseflag, sizeof(reuseflag));
 			ioctlsocket(m_socket,FIONBIO,(unsigned long*)&blockflag);
@@ -696,7 +719,14 @@ bool CBF_SocketTcp::Listen(unsigned short port, unsigned int queuenum, const cha
 // 			setsockopt(m_socket,SOL_SOCKET,SO_LINGER,&so_linger,sizeof(so_linger));
 			ioctl(m_socket,FIONBIO,(unsigned int*)&blockflag);
 #endif
-			ret = bind(m_socket, (struct sockaddr*)&iaddr, sizeof(iaddr));
+			if (m_nAddressFamily == AF_INET6)
+			{
+				ret = bind(m_socket, (struct sockaddr*)&iaddr6, sizeof(iaddr6));
+			}
+			else
+			{
+				ret = bind(m_socket, (struct sockaddr*)&iaddr, sizeof(iaddr));
+			}
 			if(ret<0) 
 			{
 				GetLastErrorInfo();
@@ -768,10 +798,11 @@ SOCKET_HANDLE CBF_SocketTcp::Accept(char *lpaddress, bool blocked)
 	}
 	else		  //增加对ipv6的支持
 	{
-		struct sockaddr fromaddr;
+		struct sockaddr_storage fromaddr;
+		memset( &fromaddr, 0,sizeof(fromaddr) );
 		addrlen = sizeof(fromaddr);
-		tempsocket = accept(m_socket,&fromaddr, &addrlen);
-		if (tempsocket < 0)
+		tempsocket = accept(m_socket,(struct sockaddr*)&fromaddr, &addrlen);
+		if (tempsocket == INVALID_SOCKET)
 		{
 			GetLastErrorInfo();
 			return INVALID_SOCKET;
@@ -779,13 +810,13 @@ SOCKET_HANDLE CBF_SocketTcp::Accept(char *lpaddress, bool blocked)
 		void* numeric_addr = NULL;
 		char addr_buff[66];
 		int port;
-		if (AF_INET == fromaddr.sa_family)
+		if (AF_INET == fromaddr.ss_family)
 		{
 			//numeric_addr = &((struct sockaddr_in*)&fromaddr)->sin_addr;
 			port = ntohs(((struct sockaddr_in*)&fromaddr)->sin_port);
 			sprintf(lpaddress, "%s:%d", inet_ntoa(((struct sockaddr_in*)&fromaddr)->sin_addr), port);
 		}
-		else if (AF_INET6 == fromaddr.sa_family)
+		else if (AF_INET6 == fromaddr.ss_family)
 		{
 			numeric_addr = &((struct sockaddr_in6*)&fromaddr)->sin6_addr;
 			port = ntohs(((struct sockaddr_in6*)&fromaddr)->sin6_port);
@@ -928,8 +959,11 @@ bool CBF_SocketTcp::ConnectServer(const char *host, unsigned short port, unsigne
 	strcpy(m_sAddress,host);
 	m_nPort = port;
 	m_bConnected = false;
-	if (0 == tms ) //阻塞式连接
+	if (0 == tms ) //直接发起连接，不在本函数内等待连接完成
 	{
+        int flag = 1;
+        setsockopt(m_socket, SOL_SOCKET, SO_KEEPALIVE, (char*)&flag, sizeof(flag));
+        setsockopt(m_socket, IPPROTO_TCP, TCP_NODELAY, (char*)&flag, sizeof(flag));
 		return Connect();
 	}
 	//超时非阻塞连接
@@ -947,6 +981,9 @@ bool CBF_SocketTcp::ConnectServer(const char *host, unsigned short port, unsigne
 			m_bConnected = false;
 			return false;
 		}
+		int flag=1;
+        setsockopt(m_socket, SOL_SOCKET, SO_KEEPALIVE, (char*)&flag, sizeof(flag));
+        setsockopt(m_socket, IPPROTO_TCP, TCP_NODELAY, (char*)&flag, sizeof(flag));
 		m_bConnected = true;
 		return m_bConnected;
 	} //end if ((m_nErrno == EWOULDBLOCK) || (m_nErrno == EINPROGRESS))
@@ -1086,349 +1123,355 @@ bool CBF_SocketTcp::Connect(SOCKADDR_IN iaddr)
 	m_bConnected = true;
 	return m_bConnected;
 }
-
 bool CBF_SocketTcp::CheckConnect(unsigned int tms)
 {
-	int flag=1;
-	//在超时间时间内检查连接是否正常
-	struct timeval tv;
-	int result;
-	fd_set rset;
-	fd_set wset;
-	int timeout = tms;
-	
+    m_bConnected = false;
+
+    if (m_socket == INVALID_SOCKET)
+    {
 #if defined(_WINDOWS)
-	int ret;
-	fd_set eset;
-	tv.tv_sec = timeout/1000;
-	tv.tv_usec = timeout%1000*1000;
+        m_nErrno = WSAENOTSOCK;
+#else
+        m_nErrno = EBADF;
 #endif
-	if (0 ==  tms) //只检查一次
-	{
-		FD_ZERO(&rset);
-		FD_ZERO(&wset);
-#if defined(_WINDOWS)
-		FD_ZERO(&eset);
-		FD_SET(m_socket, &eset);
+        return false;
+    }
+
+#if !defined(_WINDOWS)
+    // POSIX 的 fd_set 按描述符数值索引。
+    // Windows 的 FD_SETSIZE 限制集合元素数量，不限制句柄数值。
+    if ((size_t)m_socket >= FD_SETSIZE)
+    {
+        Close();
+        m_bConnected = false;
+        m_nErrno = EINVAL;
+        return false;
+    }
 #endif
-		if (m_socket  <=0) //此种情况一般不会出现
-		{
-			return false;
-		}
-		FD_SET(m_socket, &rset);//加入到读select集合
-		FD_SET(m_socket, &wset);//加入到读select集合
+
+    const unsigned long btime = CBF_Date_Time::GetTickCount();
+
+    for (;;)
+    {
+        fd_set wset;
+        FD_ZERO(&wset);
+        FD_SET(m_socket, &wset);
 
 #if defined(_WINDOWS)
-		result = select(m_socket+1, &rset, &wset, &eset, NULL);
-#else
-		result = select(m_socket+1, &rset, &wset, NULL, NULL);
+        fd_set eset;
+        FD_ZERO(&eset);
+        FD_SET(m_socket, &eset);
 #endif
-		if (result == 0) //无事件发生
-		{
-			return false;
-		}
-		//socket有事件发生，要根据具体情况来判断
-		//检查是否可写
-		if (m_socket == INVALID_SOCKET) //此种情况应该不可出现
-		{
-			return false;
-		}
-#if defined(_WINDOWS)
-		//WINDOWS下的处理
-		ret = FD_ISSET(m_socket, &eset);
-		if (ret != 0)
-		{
-			return false;
-		}
-		else if (FD_ISSET(m_socket, &wset) !=0 )
-		{
-			//连接成功
-			m_bConnected = true;
-			setsockopt(m_socket,SOL_SOCKET,SO_KEEPALIVE, (char *)&flag, sizeof(flag));
-			setsockopt(m_socket, IPPROTO_TCP, TCP_NODELAY, (char*)&flag, sizeof(flag));
-			return true;
-		}
-#else
-		//UNIX下的处理
-		int ok=1;
-		int oklen;
-		if (FD_ISSET(m_socket, &wset) !=0)
-		{
-			oklen=sizeof(ok);
-#if defined(HP_UX)
-			getsockopt(m_socket,SOL_SOCKET,SO_ERROR,(char *)&ok,(socklen_t *)&oklen);
-#else	
-			getsockopt(m_socket,SOL_SOCKET,SO_ERROR,(char *)&ok,(socklen_t *)&oklen);
-#endif
-			if (ok == 0)
-			{
-				//连接成功
-				m_bConnected = true;
-				setsockopt(m_socket,SOL_SOCKET,SO_KEEPALIVE, (char *)&flag, sizeof(flag));
-				return true;
-			}
-			else
-			{
-				//连接未成功
-				Close();
-				m_bConnected = false;
-				return false;
-			} 
-		}  //end  if (FD_ISSET(m_socket, &wset) !=0)
-		return false;
-#endif  
-	} // if (0 ==  tms) //只检查一次
 
-	//进入超时检查
-	unsigned long btime = CBF_Date_Time::GetTickCount();//进入超时的开始时间
-	//在超时时间内检查
-	while( timeout >0 )
-	{
-		FD_ZERO(&rset);
-		FD_ZERO(&wset);
+        // 每次重试重新计算剩余时间，避免无符号减法回绕。
+        const unsigned long elapsed =
+            CBF_Date_Time::GetTickCount() - btime;
+
+        const unsigned int remain =
+            (elapsed >= tms)
+            ? 0
+            : tms - (unsigned int)elapsed;
+
+        struct timeval tv;
+        tv.tv_sec = (long)(remain / 1000);
+        tv.tv_usec = (long)((remain % 1000) * 1000);
+
 #if defined(_WINDOWS)
-		FD_ZERO(&eset);
-		FD_SET(m_socket, &eset);
-#endif
-#ifndef _WINDOWS
-		tv.tv_sec = timeout/1000;
-		tv.tv_usec = timeout%1000*1000;
-#endif
-		if (m_socket  <=0) //此种情况一般不会出现
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		FD_SET(m_socket, &rset);//加入到读select集合
-		FD_SET(m_socket, &wset);//加入到读select集合
-#if defined(_WINDOWS)
-		result = select(m_socket+1, &rset, &wset, &eset, &tv);
+        // Windows 忽略 nfds。
+        const int ret = select(0, NULL, &wset, &eset, &tv);
 #else
-		result = select(m_socket+1, &rset, &wset, NULL, &tv);
+        const int ret = select(m_socket + 1, NULL, &wset, NULL, &tv);
 #endif
-		if (result == 0) //无事件发生
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		//socket有事件发生，要根据具体情况来判断
-		//检查是否可写
-		if (m_socket == INVALID_SOCKET) //此种情况应该不可出现
-		{
-			m_bConnected = false;
-			return false;
-		}
+
+        if (ret < 0)
+        {
+            GetLastErrorInfo();
+
 #if defined(_WINDOWS)
-		//WINDOWS下的处理
-		ret = FD_ISSET(m_socket, &eset);
-		if (ret != 0)
-		{
-			//m_log.LogMp(2,__FILE__,__LINE__,"尝试连接到%s:%d未成功 index=%d",m_pSocketMgr->at(conindex)->m_s_center.sAddress,m_pSocketMgr->at(conindex)->m_s_center.nPort,conindex);
-			Close();
-			return false;
-		}
-		else if (FD_ISSET(m_socket, &wset) !=0 )
-		{
-			//连接成功
-			m_bConnected = true;
-			setsockopt(m_socket,SOL_SOCKET,SO_KEEPALIVE, (char *)&flag, sizeof(flag));
-			return true;
-		}
+            const bool interrupted = (m_nErrno == WSAEINTR);
 #else
-		//UNIX下的处理
-		int ok=1;
-		int oklen;
-		if (FD_ISSET(m_socket, &wset) !=0)
-		{
-			oklen=sizeof(ok);
-#if defined(HP_UX)
-			getsockopt(m_socket,SOL_SOCKET,SO_ERROR,(char *)&ok,(socklen_t *)&oklen);
-#else	
-			getsockopt(m_socket,SOL_SOCKET,SO_ERROR,(char *)&ok,(socklen_t *)&oklen);
+            const bool interrupted = (m_nErrno == EINTR);
 #endif
-			if (ok == 0)
-			{
-				//连接成功
-				m_bConnected = true;
-				setsockopt(m_socket,SOL_SOCKET,SO_KEEPALIVE, (char *)&flag, sizeof(flag));
-				return true;
+
+            if (interrupted && tms > 0)
+            {
+                if (CBF_Date_Time::GetTickCount() - btime < tms)
+                {
+                    continue;
+				}
+
+#if defined(_WINDOWS)
+                m_nErrno = WSAETIMEDOUT;
+#else
+                m_nErrno = ETIMEDOUT;
+#endif
 			}
-			else
-			{
-				//连接未成功
+            // tms == 0 遇到中断时
+            break;
+		}
+
+        if (ret == 0)
+        {
+            if (tms == 0)
+            {
+                // 本次轮询尚未完成，保留 socket 供下次检查。
+                m_nErrno = 0;
 				Close();
-				m_bConnected = false;
-				return false;
-			} 
-		}  //end  if (FD_ISSET(m_socket, &wset) !=0)
-#endif  
-		//socket不可写，继续超时判断
-		timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-		continue;
-	} //end while( timeout >0 )
-	Close();
-	return false;
+                return false;
+            }
+
+#if defined(_WINDOWS)
+            m_nErrno = WSAETIMEDOUT;
+#else
+            m_nErrno = ETIMEDOUT;
+#endif
+            break;
+        }
+
+        // 只检查实际传入 select 的集合。
+        bool ready = (FD_ISSET(m_socket, &wset) != 0);
+
+#if defined(_WINDOWS)
+        ready = ready || (FD_ISSET(m_socket, &eset) != 0);
+#endif
+
+        if (!ready)
+        {
+            // 仅监视一个 socket，正常情况下不会进入此分支。
+#if defined(_WINDOWS)
+            m_nErrno = WSAEINVAL;
+#else
+            m_nErrno = EINVAL;
+#endif
+            break;
+        }
+
+        // Windows：连接成功通知在写集合，失败通知在异常集合。
+        // Linux：通过写集合等待连接完成。
+        // 最终均读取 SO_ERROR 判定连接结果。
+        int err = 0;
+
+#if defined(_WINDOWS)
+        int errlen = sizeof(err);
+#else
+        socklen_t errlen = sizeof(err);
+#endif
+
+        if (getsockopt(m_socket, SOL_SOCKET, SO_ERROR,
+            (char*)&err, &errlen) < 0)
+        {
+            GetLastErrorInfo();
+            break;
+        }
+
+        if (err != 0)
+        {
+            // getsockopt 调用成功，连接错误码来自输出参数 err。
+            m_nErrno = err;
+            break;
+        }
+
+        // 附加选项按原语义尽力设置，不影响连接结果。
+        int flag = 1;
+        setsockopt(m_socket, SOL_SOCKET, SO_KEEPALIVE,
+            (const char*)&flag, sizeof(flag));
+        setsockopt(m_socket, IPPROTO_TCP, TCP_NODELAY,
+            (const char*)&flag, sizeof(flag));
+
+        m_bConnected = true;
+        m_nErrno = 0;
+        return true;
+    }
+
+    // 保留真实失败原因，防止 Close() 修改成员错误码。
+    const int savedError = m_nErrno;
+
+    Close();
+    m_bConnected = false;
+    m_nErrno = savedError;
+    return false;
 }
-
 int CBF_SocketTcp::CheckReadEvent(unsigned int tms)
 {
-	int ret;
-	fd_set rset;
-	struct timeval tv;
-	FD_ZERO(&rset);
-	int timeout = tms;
-	if (0 == tms )
-	{
-#ifndef _WINDOWS
-		tv.tv_sec = 0;
-		tv.tv_usec = 1;
-#endif
-		FD_SET(m_socket, &rset);//加入到读select集合
-#if defined(_WINDOWS)
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#else
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#endif
-		if (ret <= 0) //无事件发生，0无事件 <0连接已断
-		{
- 			if (ret <0 )
- 			{
- 				GetLastErrorInfo();
-				return -1;
- 			}
-			return 0;
-		}
- 		ret = FD_ISSET(m_socket,&rset);
- 		if (ret != 0) //有读事件
- 		{
- 			return 1;
- 		}
- 		return 0;
-	}
-	//进入超时检查
-#if defined(_WINDOWS)
-	tv.tv_sec = timeout/1000;
-	tv.tv_usec = timeout%1000*1000;
-#endif
-	unsigned long btime = CBF_Date_Time::GetTickCount();//进入超时的开始时间
-	//在超时时间内检查
-	while( timeout >0 )
-	{
-		FD_ZERO(&rset);
-#ifndef _WINDOWS
-		tv.tv_sec = timeout/1000;
-		tv.tv_usec = timeout%1000*1000;
-#endif
-		if (m_socket  <=0) //此种情况一般不会出现
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		FD_SET(m_socket, &rset);//加入到读select集合
-#if defined(_WINDOWS)
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#else
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#endif
-		if (ret == 0) //无事件发生
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
- 		if (ret < 0) // <0连接已断
- 		{
- 			GetLastErrorInfo();
- 			return ret;
- 		}
- 		ret = FD_ISSET(m_socket,&rset);
- 		if (ret != 0) //有读事件
- 		{
- 			return 1;
- 		}
- 		timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-	}
-	return 0;
-}
+    m_nErrno = 0;
 
+    if (m_socket == INVALID_SOCKET)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAENOTSOCK;
+#else
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+#if !defined(_WINDOWS)
+    // POSIX 的 fd_set 限制描述符数值范围；描述符 0 合法。
+    // Windows 限制集合中的 socket 数量，不限制句柄数值。
+    if ((size_t)m_socket >= FD_SETSIZE)
+    {
+        m_nErrno = EINVAL;
+        return -1;
+    }
+#endif
+
+    // 统一使用 unsigned int 进行毫秒差值计算，
+    // 避免不同平台 unsigned long 位宽不同带来的回绕问题。
+    const unsigned int btime =
+        (unsigned int)CBF_Date_Time::GetTickCount();
+
+    for (;;)
+    {
+        const unsigned int elapsed =
+            (unsigned int)CBF_Date_Time::GetTickCount() - btime;
+
+        const unsigned int remain =
+            (elapsed >= tms) ? 0 : (tms - elapsed);
+
+        // 每次 select 前重新初始化集合和超时参数。
+        fd_set rset;
+        FD_ZERO(&rset);
+        FD_SET(m_socket, &rset);
+
+        struct timeval tv;
+        tv.tv_sec = (long)(remain / 1000);
+        tv.tv_usec = (long)((remain % 1000) * 1000);
+
+#if defined(_WINDOWS)
+        // Windows 忽略 nfds，避免转换 SOCKET 句柄。
+        const int ret = select(0, &rset, NULL, NULL, &tv);
+#else
+        const int ret = select(m_socket + 1, &rset, NULL, NULL, &tv);
+#endif
+
+        if (ret > 0)
+        {
+            m_nErrno = 0;
+            return FD_ISSET(m_socket, &rset) ? 1 : 0;
+		}
+
+        if (ret == 0)
+        {
+            // 无事件或等待超时，不能据此判断连接断开。
+            m_nErrno = 0;
+            return 0;
+        }
+
+        // select 自身失败，立即保存系统错误码。
+        GetLastErrorInfo();
+
+#if defined(_WINDOWS)
+        const bool interrupted = (m_nErrno == WSAEINTR);
+#else
+        const bool interrupted = (m_nErrno == EINTR);
+#endif
+
+        if (!interrupted)
+        {
+            return -1;
+        }
+
+        // 中断不作为断线处理。
+        // 零超时只检查一次；有等待时间时按剩余时间重试。
+        const unsigned int elapsedAfterInterrupt =
+            (unsigned int)CBF_Date_Time::GetTickCount() - btime;
+
+        if (tms == 0 || elapsedAfterInterrupt >= tms)
+        {
+            m_nErrno = 0;
+            return 0;
+        }
+    }
+}
 int CBF_SocketTcp::CheckWriteEvent(unsigned int tms)
 {
-	int ret;
-	fd_set wset;
-	struct timeval tv;
-	FD_ZERO(&wset);
-	int timeout = tms;
+    m_nErrno = 0;
+
+    if (m_socket == INVALID_SOCKET)
+    {
 #if defined(_WINDOWS)
-	tv.tv_sec = 0;
-	tv.tv_usec =1;
+        m_nErrno = WSAENOTSOCK;
+#else
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+#if !defined(_WINDOWS)
+    // POSIX 限制描述符数值范围，描述符 0 合法。
+    // Windows 限制集合元素数量，不限制句柄数值。
+    if ((size_t)m_socket >= FD_SETSIZE)
+    {
+        m_nErrno = EINVAL;
+        return -1;
+    }
 #endif
 
-	if (0 == tms )
-	{
-		FD_SET(m_socket, &wset);//加入到写select集合
+    // 使用相同无符号位宽计算毫秒差值。
+    const unsigned int btime =
+        (unsigned int)CBF_Date_Time::GetTickCount();
+
+    for (;;)
+    {
+        const unsigned int elapsed =
+            (unsigned int)CBF_Date_Time::GetTickCount() - btime;
+
+        const unsigned int remain =
+            (elapsed >= tms) ? 0 : (tms - elapsed);
+
+        // 每次 select 前重新初始化集合和超时参数。
+        fd_set wset;
+        FD_ZERO(&wset);
+        FD_SET(m_socket, &wset);
+
+        struct timeval tv;
+        tv.tv_sec = (long)(remain / 1000);
+        tv.tv_usec = (long)((remain % 1000) * 1000);
+
 #if defined(_WINDOWS)
-		ret = select(m_socket+1, NULL, &wset, NULL, &tv);
+        // Windows 忽略 nfds，避免转换 SOCKET 句柄。
+        const int ret = select(0, NULL, &wset, NULL, &tv);
 #else
-		ret = select(m_socket+1, NULL, &wset, NULL, &tv);
+        const int ret = select(m_socket + 1, NULL, &wset, NULL, &tv);
 #endif
-		if (0 == ret) //无事件发生,处理心跳
-		{
-			return 0;
-		}
- 		if ( ret <0 )
- 		{
- 			GetLastErrorInfo();
- 			return ret;
- 		}
- 		ret = FD_ISSET(m_socket,&wset);
- 		if (ret != 0) //可写
- 		{
- 			return 1;
- 		}
- 		return 0;
-	}
-	//进入超时检查
+
+        if (ret > 0)
+        {
+            m_nErrno = 0;
+            return FD_ISSET(m_socket, &wset) ? 1 : 0;
+        }
+
+        if (ret == 0)
+        {
+            // 暂时不可写或等待超时，不代表连接断开。
+            m_nErrno = 0;
+            return 0;
+        }
+
+        // select 自身失败，立即保存系统错误码。
+        GetLastErrorInfo();
+
 #if defined(_WINDOWS)
-	tv.tv_sec = timeout/1000;
-	tv.tv_usec = timeout%1000*1000;
-#endif
-	unsigned long btime = CBF_Date_Time::GetTickCount();//进入超时的开始时间
-	//在超时时间内检查
-	while( timeout >0 )
-	{
-		FD_ZERO(&wset);
-#ifndef _WINDOWS
-		tv.tv_sec = timeout/1000;
-		tv.tv_usec = timeout%1000*1000;
-#endif
-		if (m_socket  <=0) //此种情况一般不会出现
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		FD_SET(m_socket, &wset);//加入到写select集合
-#if defined(_WINDOWS)
-		ret = select(m_socket+1, NULL, &wset, NULL, &tv);
+        const bool interrupted = (m_nErrno == WSAEINTR);
 #else
-		ret = select(m_socket+1, NULL, &wset, NULL, &tv);
+        const bool interrupted = (m_nErrno == EINTR);
 #endif
-		if (ret == 0) //无事件发生
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
- 		if ( ret <0 )
- 		{
- 			GetLastErrorInfo();
- 			return ret;
- 		}
- 		ret = FD_ISSET(m_socket,&wset);
- 		if (ret != 0) //可写
- 		{
- 			return 1;
- 		}
- 		timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-	}
-	return 0;
+
+        if (!interrupted)
+        {
+            return -1;
+        }
+
+        // 零超时只检查一次；中断后按剩余时间重试。
+        const unsigned int elapsedAfterInterrupt =
+            (unsigned int)CBF_Date_Time::GetTickCount() - btime;
+
+        if (tms == 0 || elapsedAfterInterrupt >= tms)
+        {
+            m_nErrno = 0;
+            return 0;
+        }
+    }
 }
 
 int CBF_SocketTcp::GetReceiveDataLen()
@@ -1456,187 +1499,365 @@ int CBF_SocketTcp::GetReceiveDataLen()
 	return ret;
 }
 
-int CBF_SocketTcp::Receive(char *buf, unsigned int &wantlen, unsigned int tms)
+
+int CBF_SocketTcp::Receive(char* buf,unsigned int& wantlen,unsigned int tms)
 {
-	if (m_socket == INVALID_SOCKET) 
-	{
-		return -1;
-	}
-	if(wantlen == 0)
-	{
-		return 0;
-	}
-	int result;
-	int RecvLen = 0;
-	int curgetlen;
-	int timeout = tms;
-	unsigned long  btime  = CBF_Date_Time::GetTickCount();
+    const unsigned int targetLen = wantlen;
 
-	curgetlen= wantlen-RecvLen; //剩下没收的长度
-	while( RecvLen < (int)wantlen )
-	{
-		//检查是否可读
-		result = CheckReadEvent(timeout);
-		if (result<0)
-		{
-			wantlen = RecvLen;
-			return -1;  //连接已断开,返回收到的数据
-		}
-		if (result == 0) //无数据可读
-		{
-			//在超时时间内无数据可读，可以退出了
-			wantlen = RecvLen;
-			return RecvLen; 
-		}
-		//收
-		result = recv(m_socket, buf+RecvLen, curgetlen, 0);
-		if (result < 0 )
-		{
-			GetLastErrorInfo();
-			//不管是阻塞还是非阻塞，EINTR是遇到系统中断 EWOULDBLOCK是操作系统阻塞  ==0 HP_IA64会有
-			if (m_nErrno == EWOULDBLOCK  || m_nErrno == EINTR ||  m_nErrno == 0) 
-			{
-				result = 0;
-			}
-			else //连接出错了，可关闭
-			{
-				wantlen = RecvLen;
-				return -1;
-			}
-		}
-		
-		RecvLen+=result;
-		if (RecvLen == wantlen) //收到指定长度的数据了
-		{
-			return RecvLen;
-		}
-		
-		curgetlen= wantlen-RecvLen; //剩下没收的长度
-		//下次检查可读时的超时
-		timeout = tms - (CBF_Date_Time::GetTickCount() - btime);
-	}
-	return RecvLen;
-}
+    wantlen = 0;
+    m_nErrno = 0;
 
-int CBF_SocketTcp::Receive(char *buf, unsigned int bufsize)
-{
-	int recvlen;
-	if ( 0 == bufsize ) 
-	{
-		return 0;
-	}
-	recvlen=recv(m_socket,buf,bufsize,0);
-	if(recvlen <=0 ) 
-	{
-		GetLastErrorInfo();
-		if (recvlen <0)
-		{
-			//不管是阻塞还是非阻塞，EINTR是遇到系统中断 EWOULDBLOCK是操作系统阻塞  ==0 HP_IA64会有
-			if (m_nErrno == EWOULDBLOCK  || m_nErrno == EINTR ||  m_nErrno == 0) 
-			{
-				return 0;
-			}
-			return -1;
-		}
-		return 0;
-	}
-	return recvlen;
-}
-
-int CBF_SocketTcp::SendFrame(const char *databuf, unsigned int &datalen)
-{
-	if(m_socket == INVALID_SOCKET) 
-	{
-		return 0;
-	}
-	if( 0 == datalen) 
-	{
-		return 0;
-	}
-	int nleft=datalen;
-
-	int nwriten;
-	int everysendlen=0;//每次发送长度
-	int offset=0; //位置
-	while( nleft > 0 )
-	{
-		if( nleft >= (int)m_nSendBlockSize ) //发送数据比较大，分开发
-		{
-			everysendlen = m_nSendBlockSize;
-		}
-		else
-		{
-			everysendlen=nleft;
-		}
-		nwriten = send(m_socket,databuf+offset,everysendlen,0);
-		if (nwriten < 0) 
-		{
-			GetLastErrorInfo();
-#ifdef AIX
-			if (m_nErrno == EWOULDBLOCK || m_nErrno == 2 || m_nErrno ==0 )
-#elif defined(HP_UX)
-			if (m_nErrno == EWOULDBLOCK || m_nErrno == 16 || m_nErrno == 0 || m_nErrno == 2 || m_nErrno == 251)
+    if (m_socket == INVALID_SOCKET)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAENOTSOCK;
 #else
-			if (m_nErrno == EWOULDBLOCK)
-#endif			
-			{
-				//不能发送，可能是对方缓冲区满
-				//返回已发送的数据长度
-				datalen = datalen - nleft;
-				return datalen;	
-			}
-			datalen = datalen - nleft;
-			return -1;
-		}
-		if (nwriten == 0) //不能发送，可能是缓冲区满
-		{
-			//返回已发送的数据长度
-			datalen = datalen - nleft;
-			return datalen;	
-		}
-		nleft -= nwriten;
-		offset += nwriten;
-	}
-	datalen = datalen - nleft;
-	return datalen;	
-		
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+    if (targetLen == 0)
+    {
+        return 0;
+    }
+
+    // 本接口返回 int，接收总长度也必须能够用 int 表示。
+    if (buf == NULL || targetLen > (unsigned int)INT_MAX)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAEINVAL;
+#else
+        m_nErrno = EINVAL;
+#endif
+        return -1;
+    }
+
+    int received = 0;
+
+    const unsigned int btime =   (unsigned int)CBF_Date_Time::GetTickCount();
+
+    while ((unsigned int)received < targetLen)
+    {
+        const unsigned int elapsed =
+            (unsigned int)CBF_Date_Time::GetTickCount() - btime;
+
+        // tms > 0 表示整个 Receive 调用的总等待预算。
+        if (tms > 0 && elapsed >= tms)
+        {
+            break;
+        }
+
+        // tms == 0：只接收当前可获取的数据，不等待。
+        const unsigned int remain =
+            (tms == 0) ? 0 : (tms - elapsed);
+
+        const int ready = CheckReadEvent(remain);
+
+        if (ready < 0)
+        {
+            // CheckReadEvent 已保存错误码。
+            // 检查失败不一定表示连接已经断开。
+            return -1;
+        }
+
+        if (ready == 0)
+        {
+            break;
+        }
+
+        const int need = (int)targetLen - received;
+
+        // targetLen <= INT_MAX，返回字节数可以安全转换为 int。
+        const int result =
+            (int)recv(m_socket, buf + received, need, 0);
+
+        if (result > 0)
+        {
+            received += result;
+            wantlen = (unsigned int)received;
+            continue;
+        }
+
+        if (result == 0)
+        {
+            // 本次 recv 请求长度大于 0，因此返回 0 表示 EOF。
+            // wantlen 已保留本次调用中此前收到的字节数。
+            m_nErrno = 0;
+            return -2;
+        }
+
+        GetLastErrorInfo();
+
+#if defined(_WINDOWS)
+        const bool retryable =
+            (m_nErrno == WSAEWOULDBLOCK ||
+                m_nErrno == WSAEINTR);
+#else
+        const bool retryable =
+            (m_nErrno == EAGAIN ||
+                m_nErrno == EWOULDBLOCK ||
+                m_nErrno == EINTR);
+#endif
+
+        if (!retryable)
+        {
+            // 保留错误码以及此前收到的字节数。
+            return -1;
+        }
+
+        if (tms == 0)
+        {
+            // 暂时无法继续接收，本次不等待。
+            break;
+        }
+
+        // 临时错误：下一轮重新计算总预算中的剩余时间。
+    }
+
+    m_nErrno = 0;
+    return received;
 }
 
-int CBF_SocketTcp::Send(const char *databuf, unsigned int datalen)
+int CBF_SocketTcp::Receive(char* buf, unsigned int bufsize)
 {
-	if(m_socket == INVALID_SOCKET) 
-	{
-		return 0;
-	}
-	if( 0 == datalen) 
-	{
-		return 0;
-	}
-	int sendlen;
-	sendlen = send(m_socket,databuf,datalen,0);
-	if (sendlen < 0) 
-	{
-		GetLastErrorInfo();
-#ifdef AIX
-		if (m_nErrno == EWOULDBLOCK || m_nErrno == 2 || m_nErrno ==0 )
-#elif defined(HP_UX)
-		if (m_nErrno == EWOULDBLOCK || m_nErrno == 16 || m_nErrno == 0 || m_nErrno == 2 || m_nErrno == 251)
+    m_nErrno = 0;
+
+    if (bufsize == 0)
+    {
+        return 0;
+    }
+
+    if (m_socket == INVALID_SOCKET)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAENOTSOCK;
 #else
-		if (m_nErrno == EWOULDBLOCK)
-#endif			
-		{
-			//不能发送，可能是对方缓冲区满
-			return 0;	
-		}
-		//有问题了，可能要关闭连接
-		return -1;
-	}
-	if (sendlen == 0)
-	{
-		//不能发送，可能是缓冲区满
-		return 0;
-	}
-	return sendlen;
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+    // 返回值为 int，限制单次接收长度，避免转换溢出。
+    if (buf == NULL || bufsize > (unsigned int)INT_MAX)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAEINVAL;
+#else
+        m_nErrno = EINVAL;
+#endif
+        return -1;
+    }
+
+    const int recvlen =
+        (int)recv(m_socket, buf, (int)bufsize, 0);
+
+    if (recvlen > 0)
+    {
+        return recvlen;
+    }
+
+    if (recvlen == 0)
+    {
+        // 对端已关闭发送方向，接收已到 EOF。
+        return -2;
+    }
+
+    GetLastErrorInfo();
+
+#if defined(_WINDOWS)
+    const bool temporary =
+        (m_nErrno == WSAEWOULDBLOCK ||
+            m_nErrno == WSAEINTR);
+#else
+    const bool temporary =
+        (m_nErrno == EAGAIN ||
+            m_nErrno == EWOULDBLOCK ||
+            m_nErrno == EINTR);
+#endif
+
+    if (temporary)
+    {
+        // 暂时无数据或本次调用被中断，不作为接收失败。
+        m_nErrno = 0;
+        return 0;
+    }
+
+    return -1;
+}
+
+int CBF_SocketTcp::SendFrame(const char* databuf,unsigned int& datalen)
+{
+    const unsigned int targetLen = datalen;
+
+    datalen = 0;
+    m_nErrno = 0;
+
+    if (targetLen == 0)
+    {
+        return 0;
+    }
+
+    if (m_socket == INVALID_SOCKET)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAENOTSOCK;
+#else
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+    // 返回值、总发送长度及每次发送长度均需能用 int 表示。
+    // 分块大小必须大于 0，避免零长度发送。
+    if (databuf == NULL ||
+        targetLen > (unsigned int)INT_MAX ||
+        m_nSendBlockSize <= 0 ||
+        m_nSendBlockSize > INT_MAX)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAEINVAL;
+#else
+        m_nErrno = EINVAL;
+#endif
+            return -1;
+}
+
+    const int totalLen = (int)targetLen;
+    const int blockSize = (int)m_nSendBlockSize;
+
+    int sendFlags = 0;
+
+#if !defined(_WINDOWS) && defined(MSG_NOSIGNAL)
+    // 防止连接失效时触发 SIGPIPE，错误仍通过 send 返回。
+    sendFlags |= MSG_NOSIGNAL;
+#endif
+
+    int sent = 0;
+
+    while (sent < totalLen)
+    {
+        const int remaining = totalLen - sent;
+
+        const int chunkLen =
+            (remaining > blockSize) ? blockSize : remaining;
+
+        const int written =
+            (int)send(m_socket, databuf + sent, chunkLen, sendFlags);
+
+        if (written > 0)
+        {
+            // send 可能只发送当前分块中的一部分。
+            sent += written;
+            datalen = (unsigned int)sent;
+            continue;
+        }
+
+        if (written == 0)
+        {
+            // 本次没有进展，退出，避免循环。
+            // 不能仅凭返回 0 判断具体原因。
+            break;
+        }
+
+        GetLastErrorInfo();
+
+#if defined(_WINDOWS)
+        const bool temporary =
+            (m_nErrno == WSAEWOULDBLOCK ||
+                m_nErrno == WSAEINTR);
+#else
+        const bool temporary =
+            (m_nErrno == EAGAIN ||
+                m_nErrno == EWOULDBLOCK ||
+                m_nErrno == EINTR);
+#endif
+
+        if (temporary)
+        {
+            // 暂时不可写或本次被中断：
+            // 返回已发送长度，由调用方稍后续发。
+            break;
+        }
+
+        // datalen 已保留出错前发送的字节数。
+        // 保留错误码，由调用方决定是否关闭连接。
+        return -1;
+    }
+
+    m_nErrno = 0;
+    return sent;
+}
+
+#include <limits.h>
+
+int CBF_SocketTcp::Send(const char* databuf, unsigned int datalen)
+{
+    m_nErrno = 0;
+
+    if (datalen == 0)
+    {
+        return 0;
+    }
+
+    if (m_socket == INVALID_SOCKET)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAENOTSOCK;
+#else
+        m_nErrno = EBADF;
+#endif
+        return -1;
+    }
+
+    // 避免 Windows 的长度参数和本接口返回值发生溢出。
+    if (databuf == NULL || datalen > (unsigned int)INT_MAX)
+    {
+#if defined(_WINDOWS)
+        m_nErrno = WSAEINVAL;
+#else
+        m_nErrno = EINVAL;
+#endif
+        return -1;
+    }
+
+    int sendFlags = 0;
+
+#if !defined(_WINDOWS) && defined(MSG_NOSIGNAL)
+    // 抑制 SIGPIPE，连接错误仍通过 send 返回。
+    sendFlags |= MSG_NOSIGNAL;
+#endif
+
+    const int sendlen =
+        (int)send(m_socket, databuf, (int)datalen, sendFlags);
+
+    if (sendlen >= 0)
+    {
+        return sendlen;
+    }
+
+    // send 失败后立即保存错误码。
+    GetLastErrorInfo();
+
+#if defined(_WINDOWS)
+    const bool temporary =
+        (m_nErrno == WSAEWOULDBLOCK ||
+            m_nErrno == WSAEINTR);
+#else
+    const bool temporary =
+        (m_nErrno == EAGAIN ||
+            m_nErrno == EWOULDBLOCK ||
+            m_nErrno == EINTR);
+#endif
+
+    if (temporary)
+    {
+        m_nErrno = 0;
+        return 0;
+    }
+
+    // 保留错误码，由调用方决定是否关闭连接。
+    return -1;
 }
 
 bool CBF_SocketTcp::GetConnectStatus()

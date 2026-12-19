@@ -142,7 +142,7 @@ int CBF_Slist::FillSepString(std::string datastring)
 		        Add(datastring);
 				m_bNotSepString = true;
 		    }
-			else if  (offset <  datastring.length()-1)
+			else if  (offset <  datastring.length())
 			{
 				Add(datastring.substr(offset,datastring.length()-offset));
 			}

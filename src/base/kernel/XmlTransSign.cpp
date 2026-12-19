@@ -145,6 +145,7 @@ int XmlgetTransSign(std::string &value)
 					i++;
 					isbegin = false;
 					isbeginoffset=0;
+					continue;
 				}
 				else
 				{
@@ -163,6 +164,7 @@ int XmlgetTransSign(std::string &value)
 					i++;
 					isbegin = false;
 					isbeginoffset=0;
+					continue;
 				}
 				else
 				{
@@ -227,6 +229,7 @@ int XmlgetTransSign(std::string &value)
 					i++;
 					isbegin = false;
 					isbeginoffset=0;
+					continue;
 				}
 				else
 				{
@@ -272,6 +275,7 @@ int XmlgetTransSign(std::string &value)
 					i++;
 					isbegin = false;
 					isbeginoffset=0;
+					continue;
 				}
 				else
 				{
@@ -290,6 +294,7 @@ int XmlgetTransSign(std::string &value)
 					i++;
 					isbegin = false;
 					isbeginoffset=0;
+					continue;
 				}
 				else
 				{
@@ -366,6 +371,7 @@ int XmlgetTransSign(std::string &value)
 // 			i++;
 // 		}
 	}
+	*p=0;
 	value = tmpchar;
 	p=NULL;
 	free(tmpchar);
@@ -383,8 +389,8 @@ int XmlputTransSign(std::string &value)
 	{
 		return 0;
 	}
-	char *tmpchar = (char *)malloc(value.length()*3);
-	memset(tmpchar,0,value.length()*3);
+	char *tmpchar = (char *)malloc(value.length()*3 + 6);
+	memset(tmpchar,0,value.length()*3 + 6);
 	
 	char *p = tmpchar;
 	for (int i=0;i<(int)value.length();i++)

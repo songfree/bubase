@@ -460,7 +460,7 @@ void CPoolModule::OnRecv(int conindex)
 	int i=0;
 	
 	ret = m_pSockMgr.at(conindex)->OnRecv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
 		OnClose(conindex,"远端关闭，接收数据不完整");
 		m_log->LogMp(LOG_DEBUG,__FILE__,__LINE__,"远端关闭，接收数据不完整");

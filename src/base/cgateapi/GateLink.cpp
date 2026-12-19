@@ -239,7 +239,7 @@ void CGateLink::OnPing()
 	smsg.head.stDest.nServiceNo = 0;
 	smsg.head.stDest.nSvrMainId = 0;
 	
-	//-1 未连接网关 =0流量控制或缓冲满 <0发送出错  1发送部分数据 2发送完成
+	//-1 未连接网关，-2发送出错，1发送超时并关闭连接，2发送完成
 	int nRet = m_pApiSocket.Send2Gate(&smsg);
 	if (nRet == 2 )
 	{
@@ -261,11 +261,13 @@ void CGateLink::OnRecv()
 //	m_pRes.g_pLog.LogMp(LOG_DEBUG,__FILE__,__LINE__,"准备接收数据");
 
 	ret = m_pApiSocket.OnRcv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
-		m_pApiSocket.OnClose(__FILE__,__LINE__,"远端关闭，接收数据不完整",LOG_WARNNING);
+		const char *reason = (ret == -2) ? "远端关闭连接" : "接收数据失败";
+		m_pApiSocket.OnClose(__FILE__, __LINE__, reason, LOG_WARNNING);
 		return;
 	}
+	// ret == 0 是暂时无数据，连接保持；已有完整报文仍可继续处理。
 //	m_pRes.g_pLog.LogMp(LOG_DEBUG,__FILE__,__LINE__,"准备接收数据 长度[%d]  已有数据长度[%d]",ret,m_pApiSocket.GetRcvDataLen());
 	while (m_pApiSocket.GetRcvDataLen() >= CGATEHEADLEN )
 	{
@@ -297,11 +299,11 @@ void CGateLink::ProcessMsg(CGATE_COMMSTRU &data)
 {
 	if (data.head.stComm.cMsgType == MSG_PUSH) //推送消息
 	{
-		m_pApiSocket.m_pReqQueue.PushData(data);
+		m_pApiSocket.m_pReqQueue.PushDataRef(data);
 	}
 	else if (data.head.stComm.cMsgType == MSG_GATEREQ || data.head.stComm.cMsgType == MSG_GATESUBSCRIBE) //请求
 	{
-		m_pApiSocket.m_pAnsQueue.PushData(data);
+		m_pApiSocket.m_pAnsQueue.PushDataRef(data);
 	}
 	else
 	{
@@ -348,61 +350,14 @@ int CGateLink::GetReqData(PCGATE_COMMSTRU data,int timeout)
 // 描述  : 取得指定流水的应答
 int CGateLink::GetAnsData(PCGATE_COMMSTRU data,int timeout)
 {
-	unsigned int serial = data->head.stDest.nSerial;
-	int btime = time(NULL);
-	bool bRet= true;
-	m_pRes.g_pLog.LogMp(LOG_DEBUG,__FILE__,__LINE__,"等待取应答  index[%d] 标识[%d] 超时[%d]秒 time[%d]  应答队列数[%d]",\
-		m_pApiSocket.m_nIndex,serial,timeout,btime ,m_pApiSocket.m_pAnsQueue.GetSize());
-	while (bRet)
-	{
-		bRet = m_pApiSocket.m_pAnsQueue.GetData(*data,1000);
-		if (bRet)
-		{
-			if (serial != 0) //接收指定序号的应答
-			{
-				if (data->head.stDest.nSerial != serial)
-				{
-					if ((time(NULL) -btime) > timeout)
-					{
-						break;
-					}
-					m_pRes.g_pLog.LogMp(LOG_WARNNING,__FILE__,__LINE__,"请求应答不匹配  收到index[%d] 标识[%d]的应答,和标识[%d]的请求不匹配",\
-						m_pApiSocket.m_nIndex,data->head.stDest.nSerial,serial);
-					m_pRes.g_pLog.LogBin(LOG_WARNNING,__FILE__,__LINE__,"不匹配的数据",data->buffer,data->head.nLen);
-					continue;
-				}
-			}
-			
-			m_pRes.g_pLog.LogMp(LOG_PROMPT,__FILE__,__LINE__,"收到应答  接收到index[%d] 标识[%d]的应答 用时[%d]秒",\
-				m_pApiSocket.m_nIndex,m_nSerial,time(NULL)-btime);
-			return m_pApiSocket.m_pAnsQueue.GetSize()+1;
-		}
-		else
-		{
-			if ((time(NULL) -btime) > timeout)
-			{
-				//超时退出
-				break;
-			} 
-			else
-			{
-				//队列没有数据了，判断连接状态
-				if (m_pApiSocket.m_nSocketStatus != 1)
-				{
-					sprintf(m_sErrMsg,"网关未连接 广播推送队列数[%d]",m_pApiSocket.m_pReqQueue.GetSize());
-					m_pRes.g_pLog.LogMp(LOG_PROMPT,__FILE__,__LINE__,m_sErrMsg);
-					return -1;
-				}
-				bRet = true;
-				SLEEP(1);
-			}
-		}
-		
-	}
-	int etime = time(NULL);
-	m_pRes.g_pLog.LogMp(LOG_ERROR,__FILE__,__LINE__,"错误 未收到应答 index[%d] 标识[%d] 交易码[%d] 超时[%d]秒 time[%d] 用时[%d]秒",\
-		m_pApiSocket.m_nIndex,serial,data->head.stDest.nServiceNo,timeout,etime,etime-btime);
-	return 0;
+    if (data == NULL)
+        return -1;
+    const unsigned int serial = data->head.stDest.nSerial;
+    const int milliseconds = timeout <= 0 ? 0 : (timeout > 2147483 ? 2147483000 : timeout * 1000);
+    // 指定流水只取对应报文，其他应答留在队列；0 秒表示立即查询。
+    if (m_pApiSocket.m_pAnsQueue.GetDataForSerial(*data, milliseconds, serial))
+        return m_pApiSocket.m_pAnsQueue.GetSize() + 1;
+    return GetConnectStatus() == 1 ? 0 : -1;
 }
 
 // 函数名: SendReqData

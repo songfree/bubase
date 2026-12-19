@@ -168,12 +168,8 @@ public:
 
         if (pXml.GetNodeValueByPath("/package/head/public/quotnum", false, g_nQuoteQueueNum) == NULL)
         {
-            g_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__, "xml配置文件节点[/package/head/public/quotnum]未配置 默认30个，最小10个");
-            g_nQuoteQueueDeleteTime = 30;
-        }
-        if (g_nQuoteQueueNum < 10)
-        {
-            //g_nQuoteQueueNum = 10;
+            g_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__, "xml配置文件节点[/package/head/public/quotnum]未配置 默认30个");
+            g_nQuoteQueueNum = 30;
         }
         if (pXml.GetNodeValueByPath("/package/head/public/sendwindow", false, g_nSendOnceNum) == NULL)
         {

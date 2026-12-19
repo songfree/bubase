@@ -1,3 +1,5 @@
+// 容器的 push、pop 与大小统计使用同一同步对象，统计路径也不能无锁读取正在变化的 deque。
+
 // PoolData.cpp: implementation of the CPoolData class.
 //
 //////////////////////////////////////////////////////////////////////
@@ -15,7 +17,6 @@ CPoolData::CPoolData()
 
 CPoolData::~CPoolData()
 {
-
 }
 
 int CPoolData::PushData(S_BPC_RSMSG data)
@@ -27,7 +28,7 @@ int CPoolData::PushData(S_BPC_RSMSG data)
 	return 0;
 }
 
-bool CPoolData::GetData(S_BPC_RSMSG&data)
+bool CPoolData::GetData(S_BPC_RSMSG &data)
 {
 	if (m_pRes == NULL)
 	{
@@ -38,17 +39,16 @@ bool CPoolData::GetData(S_BPC_RSMSG&data)
 		return false;
 	}
 	m_pEvent.Lock();
-//	CPMUTEX pp(&m_mutex);
-	
-	if (m_poolDataList.size()>0)
+	//	CPMUTEX pp(&m_mutex);
+
+	if (m_poolDataList.size() > 0)
 	{
 		data = m_poolDataList.front();
 		m_poolDataList.pop_front();
 		m_pEvent.UnLock();
 		return true;
 	}
-	
-	
+
 #ifdef _WINDOWS
 	m_pEvent.WaitEventTime(1000);
 #else
@@ -60,20 +60,23 @@ bool CPoolData::GetData(S_BPC_RSMSG&data)
 		return false;
 	}
 
-	if (m_poolDataList.size()>0)
+	if (m_poolDataList.size() > 0)
 	{
 		data = m_poolDataList.front();
 		m_poolDataList.pop_front();
 		m_pEvent.UnLock();
 		return true;
 	}
-	
+
 	m_pEvent.UnLock();
 	return false;
 }
 
 int CPoolData::GetSize()
 {
-	CBF_PMutex pp(&m_mutex);
-	return m_poolDataList.size();
+	// 修复 C06：统计与 push/pop 使用相同的锁，不能无同步读取容器大小。
+	m_pEvent.Lock();
+	const int size = (int)(m_poolDataList.size());
+	m_pEvent.UnLock();
+	return size;
 }

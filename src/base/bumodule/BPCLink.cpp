@@ -1095,7 +1095,7 @@ int CBPCLink::OnReceive()
 	{
 		//包头未接收完
 		ret = m_tcpSocket.Receive(m_sRcvBuffer+m_nRcvBufLen,BPCBUFSIZE-m_nRcvBufLen);
-		if (ret <= 0)
+		if (ret < 0)
 		{
 			//OnClose("远端关闭，接收数据不完整");
 			return ret;
@@ -1324,7 +1324,7 @@ int CBPCLink::GetAns(char msgtype, LIST_BPC_RSMSG &ansdata, unsigned int stimeou
 			return -1;
 		}
 		ret = OnReceive();
-		if (ret <=0)
+		if (ret < 0)
 		{
 			OnClose(__FILE__,__LINE__,"接收应答远端关闭，接收数据不完整");
 			return -1;

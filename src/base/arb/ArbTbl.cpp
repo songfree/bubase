@@ -105,20 +105,18 @@ ARB_S_APPINFO * CArbTbl::UpdateArb(unsigned int svr, char pid, char status,unsig
 	}
 	if (status != ARBSTATUS_UNKNOW)
 	{
-		//状态通知
-		if (status != m_table.m_table[id].cStatus)
-		{
-			m_pLog->LogMp(LOG_WARNNING,__FILE__,__LINE__,"服务[%d %d]状态发生变化，由[%d]变为[%d]",\
-				svr,pid,m_table.m_table[id].cStatus,status);
-// 			if (m_table.m_table[id].cStatus != ARBSTATUS_MASTER && m_table.m_table[id].cStatus != ARBSTATUS_MASTER_AYN )
-// 			{
-// 				m_table.m_table[id].cStatus = status;
-// 			}
-			m_table.m_table[id].cStatus = status;
-			
-		}
-		//更新
-		m_table.m_table[id].nUpdateTime = time(NULL);
+        if (status != m_table.m_table[id].cStatus)
+        {
+            m_pLog->LogMp(LOG_WARNNING, __FILE__, __LINE__, "服务[%d %d]状态发生变化，由[%d]变为[%d]", \
+                svr, pid, m_table.m_table[id].cStatus, status);
+            // 			if (m_table.m_table[id].cStatus != ARBSTATUS_MASTER && m_table.m_table[id].cStatus != ARBSTATUS_MASTER_AYN )
+            // 			{
+            // 				m_table.m_table[id].cStatus = status;
+            // 			}
+            m_table.m_table[id].cStatus = status;
+        }
+        //更新
+        m_table.m_table[id].nUpdateTime = time(NULL);
 		return &(m_table.m_table[id]);
 	}
 	else //主备查询
@@ -227,11 +225,38 @@ bool CArbTbl::GetAppInfo(unsigned int svrid,std::vector<ARB_S_APPINFO *> &applis
 	{
 		return bRet;
 	}
+	CInt isetdel;
+	CIndexInt<1> indextime;	 //时间索引
 	while (bRet)
 	{
-		applist.push_back(&(m_table.m_table[id]));
+		//applist.push_back(&(m_table.m_table[id]));
+		if (m_table.m_table[id].cStatus == ARBSTATUS_DELETE)
+		{
+			isetdel.Add(id);
+		}
+		else
+		{
+			indextime.Add(id, m_table.m_table[id].nUpdateTime);
+		}
+		
 		bRet = iset.Next(id);
 	}
+	bRet = indextime.End(id);
+    while (bRet)
+    {
+        applist.push_back(&(m_table.m_table[id]));
+        bRet = indextime.Last(id);
+    }
+	
+	m_index_appid.Delete(isetdel,svrid);
+	bRet = isetdel.First(id);
+    while (bRet)
+    {
+		m_table.Delete(id);
+		m_pkey.Delete(m_table.m_table[id].nSvrMainId, m_table.m_table[id].cSvrPrivateId);
+        bRet = isetdel.Next(id);
+    }
+	
 	return true;
 }
 
@@ -252,5 +277,15 @@ ARB_S_APPINFO * CArbTbl::GetAppInfo(unsigned int svrid, char pid)
 
 void CArbTbl::DeleteApp(unsigned int svr, char pid)
 {
-
+    int id;
+    if (!m_pkey.Select(id, svr, pid))
+    {
+        return ;
+    }
+	CInt iset;
+	iset.Add(id);
+	m_table.Delete(id);
+	m_pkey.Delete(svr,pid);
+	m_index_appid.Delete(iset,svr);
+	return;
 }

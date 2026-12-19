@@ -21,6 +21,8 @@ void CXmlNodeIndex::Insert(CXmlNode *node)
 {
 	int id;
 	S_TBL_NODE_INDEX tmptbl;
+	tmptbl.nNodeId = node->GetParentIndex();
+	tmptbl.sNodeName = node->GetNodeName(false);
 	tmptbl.pXmlNode = node;
 	id = m_table.Add(tmptbl);
 	m_index_nodename.Add(id,(char *)m_table.m_table[id].sNodeName.c_str());
@@ -31,8 +33,8 @@ void CXmlNodeIndex::Insert(CXmlNode *node)
 void CXmlNodeIndex::Clear()
 {
 	m_pkey.Clear();
-	m_table.Clear();
 	m_index_nodename.Clear();
+	m_table.Clear();
 }
 
 bool CXmlNodeIndex::Delete(CXmlNode *node)
@@ -49,7 +51,7 @@ bool CXmlNodeIndex::Delete(CXmlNode *node)
 	int id;
 	iset.First(id);
 	m_pkey.Delete(node->GetParentIndex());
-	m_index_nodename.Delete(iset,(char *)node->GetNodeName(false).c_str());
+	m_index_nodename.Delete(iset,(char *)m_table.m_table[id].sNodeName.c_str());
 	m_table.Delete(id);
 	return true;
 }

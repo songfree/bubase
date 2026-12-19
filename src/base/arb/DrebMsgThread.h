@@ -21,13 +21,13 @@ public:
 
 	// 函数名: SwitchHost
 	// 编程  : 王明松 2015-12-30 16:53:37
-	// 返回  : void 
+	// 返回  : bool 
 	// 参数  : unsigned short drebid
 	// 参数  : unsigned int svr  公共服务号
 	// 参数  : char m2b          由主转备的私有服务号
 	// 参数  : char b2m          由备转主的私有服务号
 	// 描述  : 主机切换
-	void SwitchHost(unsigned short drebid,unsigned int svr, char m2b,char b2m);
+	bool SwitchHost(unsigned short drebid,unsigned int svr, char m2b,char b2m);
 
 	// 函数名: SendQueryHostStatus
 	// 编程  : 王明松 2015-12-30 16:53:23
@@ -62,7 +62,7 @@ public:
 	CArbTbl   m_tArb;
 	CXdp      m_pXdp;
 	CBF_Timer m_pTime;
-	bool      m_bIsCheck;
+	std::atomic<bool>      m_bIsCheck;
 	CIErrlog  *m_pLog;
 
 	virtual  bool Init(CIBF_DrebServer* bus,CBF_DrebResource *res);

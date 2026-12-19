@@ -106,7 +106,7 @@ void CBF_Date_Time::Update()
 	m_hour = stm.wHour;
 	m_minute = stm.wMinute;
 	m_second = stm.wSecond;
-	m_microsec = stm.wMilliseconds;
+	m_microsec = stm.wMilliseconds*1000;
 	m_wday =  stm.wDayOfWeek;
 #else
 	Update(Gettimeofday());
@@ -590,7 +590,8 @@ INT64_ CBF_Date_Time::GetTickUS()
 	_100ns.HighPart = tfile.dwHighDateTime;
 	
 	_100ns.QuadPart -= CBF_Time_Value::FILETIME_to_timval_skew;
-	return (INT64_)_100ns.QuadPart/10+(_100ns.QuadPart % (10000 * 1000)) / 10;
+	return (INT64_)_100ns.QuadPart / 10;
+	//return (INT64_)_100ns.QuadPart/10+(_100ns.QuadPart % (10000 * 1000)) / 10;
 	
 #elif defined (AIX)
 	int result = 0;

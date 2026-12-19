@@ -23,7 +23,7 @@ bool CXmlAttrIndex::Insert(CXmlAttribute *attr)
 	int id;
 	S_TBL_ATTR_INDEX tmptbl;
 	tmptbl.pXmlAttr = attr;
-	//	tmptbl.sAttrName = attr->GetAttrName(false);
+	tmptbl.sAttrName = attr->GetAttrName(false);
 	if (m_pkey.Find(id,(char *)attr->GetAttrName(false).c_str())) //已有此属性
 	{
 		return false;

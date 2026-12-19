@@ -69,6 +69,10 @@ extern "C" {
 #define MSG_MONITOR_SAP  19      //dreb过来的请求监控消息，DREB命令字为CMD_MONITOR_BPC,具体的监控项在service_no里，详见DrebPubDefine.h里的BPCMONI_INFO那里
 #define MSG_DREBANS      20      //DREB过来的应答信息
 
+#define MSG_GATECLOSE      21      //网关cgate发来的关闭连接消息
+#define MSG_GATEMSG        22      //网关cgate发来的认证、请求类消息
+#define MSG_NODEABC        23      //指定总线node节点的广播
+
 
 	typedef struct //长度 17
 	{

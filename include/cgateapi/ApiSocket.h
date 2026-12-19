@@ -54,7 +54,7 @@ public:
 
 	// 函数名: OnRcv
 	// 编程  : 王明松 2013-5-28 10:49:16
-	// 返回  : int 若返回小于0则表示连接关闭，小于通讯头则还要继续收，大于通讯头可以取数据进行处理了
+	// 返回  : int >0本次接收字节数，0暂时无数据，-1接收失败，-2对端发送方向关闭
 	// 描述  : 接收数据，由select线程调用
 	int OnRcv();
 
@@ -91,9 +91,9 @@ public:
 
 	// 函数名: Send
 	// 编程  : 王明松 2013-5-27 14:38:52
-	// 返回  : int  -1 未连接网关 -2发送出错  1发送部分数据，关闭连接 2发送完成
+	// 返回  : int -1未连接网关，-2参数或发送错误，1发送超时并关闭连接，2发送完成
 	// 参数  : PCGATE_COMMSTRU data
-	// 描述  : 发送队列，若未完全发送或发送失败则放入队列，当socket可写时再发送  由用户调用
+	// 描述  : 在1秒总预算内按偏移续发；发送失败或超时未发完整帧时关闭连接，由用户调用
 	int Send2Gate(PCGATE_COMMSTRU data);
 
 	
@@ -123,6 +123,9 @@ public:
 	CCgateLog      *m_pGateLog;
 
 private:
+	// 返回完整报文长度；0总等待超时，-1接收或解析错误，-2对端发送方向关闭。
+	int ReceiveGateMessage(CGATE_COMMSTRU &data, unsigned int tms);
+
 
 
 
@@ -177,6 +180,7 @@ private:
 	// 参数  : CGATE_COMMSTRU &data
 	// 描述  : 解压数据
 	bool UnzipBuf(CGATE_COMMSTRU &data);
+    bool UnzipCertificate(CGATE_COMMSTRU &data);
 
 	// 函数名: GetDrebCmdType
 	// 编程  : 王明松 2013-5-28 10:40:57

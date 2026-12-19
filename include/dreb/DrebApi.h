@@ -9,7 +9,7 @@
 #pragma once
 #endif // _MSC_VER > 1000
 
-
+#include "DrebPubDefine.h"
 
 extern "C"
 {	
@@ -115,6 +115,59 @@ extern "C"
      // 描述  : 在总线上订阅广播消息
      void BFDREBAPI_Subscribe(void* pClass, int index, char* txlist);
 	
+
+	 //以下为客户端的api
+
+     // 函数名: IsConnect
+     // 编程  : 王明松 2009-12-2 15:13:30
+     // 返回  : 0 false 1 true 
+     // 描述  : 是否连接
+     int BFDREBAPIC_IsConnect();
+
+     // 函数名: Receve
+     // 编程  : 王明松 2009-11-26 16:16:19
+     // 返回  : int >0实际收到的数据长度 =0在指定时间内未收到数据  <0失败 -100未连接 -1连接断开 -2通讯平台应答数据不符 -3CRC错误
+     // 参数  : DREB_HEAD &head  通讯平台通讯头 
+     // 参数  : char *data       接收到的数据 对应head->cZip解开后的明文数据,长度为head.nLen,自定义除外
+     // 参数  : int timeout      接收数据超时时间
+     // 描述  : 接收数据，注意返回值可能和head.nLen不等，head.nLen是解开后的明文数据
+     int BFDREBAPIC_ReceveData(DREB_HEAD& head, unsigned char* data, unsigned int& datalen, int timeout);
+
+
+     // 函数名: Close
+     // 编程  : 王明松 2009-11-26 16:16:10
+     // 返回  : void 
+     // 描述  : 关闭连接
+     void BFDREBAPIC_Close();
+
+     // 函数名: Connect
+     // 编程  : 王明松 2009-11-26 16:15:58
+     // 返回  : 0 false 1 true 
+     // 描述  : 连接通讯平台
+     int BFDREBAPIC_Connect();
+
+     // 函数名: Init
+     // 编程  : 王明松 2009-11-26 14:45:45
+     // 返回  : 0 false 1 true
+     // 参数  : const  char *ip 要连接的通讯平台ip
+     // 参数  : short port 要连接的通讯平台端口
+     // 参数  : int   timeout 接收超时 毫秒
+     // 描述  : 设置连接的通讯平台参数
+     int BFDREBAPIC_Init(const  char* ip, short port, int timeout);
+
+     // 函数名: SendData
+     // 编程  : 王明松 2009-11-26 16:16:28
+     // 返回  : int <0发送失败 -1发送出错 -2数据太大 >0 为datalen的值
+     // 参数  : int hook    客户端使用的字段，通讯平台不用，原样返回。
+     // 参数  : int serial  异步时填写的流水，通讯平台不用，原样返回
+     // 参数  : int cmd   命令字 CMD_DPCALL CMD_DPACALL CMD_DPBC CMD_DPABC CMD_DPPUSH CMD_DPPOST
+     // 参数  : DREB_D_NODEINFO dest  目标信息
+     // 参数  : char *data  数据
+     // 参数  : int datalen 数据长度
+     // 参数  : int cZip 0不做操作 13DES加密,密码16位长度 2压缩 3DES加密,密码8位长度 4DES加密并压缩
+     // 参数  : int nextno  后续包序号	 默认填0
+     // 描述  : 发送数据
+     int BFDREBAPIC_SendData(int hook, int serial, int gateindex, int cmd, DREB_D_NODEINFO dest, const char* data, int datalen, int cZip, int nextno);
 }
 
 

@@ -3,7 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "BF_SocketUdp.h"
-#include "BF_Date_Time.h"
+#include <limits.h>
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -23,30 +23,51 @@ CBF_SocketUdp::CBF_SocketUdp()
 
 CBF_SocketUdp::~CBF_SocketUdp()
 {
-	
+	Close();
 }
 
 bool CBF_SocketUdp::Create()
 {
-    m_nAddressFamily=AF_INET;
-    if ((m_socket = socket(m_nAddressFamily,SOCK_DGRAM,0)) <0 ) 
+	Close();
+	m_nAddressFamily=AF_INET;
+	if ((m_socket = socket(m_nAddressFamily,SOCK_DGRAM,0)) == INVALID_SOCKET)
 	{
 		GetLastErrorInfo();
 		return false;
 	}
-	SetBlockFlag(false);
-
+	int blockflag=1;
 	int on=1;
-	setsockopt(m_socket, SOL_SOCKET, SO_BROADCAST, (char *)&on, sizeof(on));//广播模式
+	int ret;
 #if defined(_WINDOWS)
-	setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof(on));
+	ret = ioctlsocket(m_socket,FIONBIO,(unsigned long*)&blockflag);
+#else
+	ret = ioctl(m_socket,FIONBIO,(unsigned int*)&blockflag);
 #endif
-#if defined(AIX) || defined(LINUX) || defined(SOLARIS) || defined(HP_UX) 
-	setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+	if (ret == 0)
+	{
+		ret = setsockopt(m_socket, SOL_SOCKET, SO_BROADCAST, (char *)&on, sizeof(on));//广播模式
+	}
+	if (ret == 0)
+	{
+		ret = setsockopt(m_socket, SOL_SOCKET, SO_REUSEADDR, (char *)&on, sizeof(on));
+	}
+	if (ret != 0)
+	{
+		GetLastErrorInfo();
+#if defined(_WINDOWS)
+		closesocket(m_socket);
+#else
+		close(m_socket);
+#endif
+		m_socket = INVALID_SOCKET;
+		return false;
+	}
+#if defined(AIX) || defined(LINUX) || defined(SOLARIS) || defined(HP_UX)
 	setsockopt(m_socket, SOL_SOCKET, SO_REUSEPORT, &on, sizeof(on));
 #endif
-
-	return true; 
+	m_nErrno = 0;
+	bzero(m_sErrMsg,sizeof(m_sErrMsg));
+	return true;
 }
 SOCKET_HANDLE CBF_SocketUdp::GetSocket()
 {
@@ -576,24 +597,37 @@ void CBF_SocketUdp::SetBlockFlag(bool isblock)
 	{
 		blockflag=1;
 	}
+	int ret;
 #if defined(_WINDOWS)
-	ioctlsocket(m_socket,FIONBIO,(unsigned long*)&blockflag);
+	ret = ioctlsocket(m_socket,FIONBIO,(unsigned long*)&blockflag);
+#else
+	ret = ioctl(m_socket,FIONBIO,(unsigned int*)&blockflag);
 #endif
-#if defined(AIX) || defined(LINUX) || defined(SOLARIS) || defined(HP_UX)
-	ioctl(m_socket,FIONBIO,(unsigned int*)&blockflag);
-#endif
+	if (ret != 0)
+	{
+		GetLastErrorInfo();
+	}
 }
 
 
 bool CBF_SocketUdp::BindServer(unsigned int port,unsigned int bufsize)
 {
-	m_nPort = port;
+	if (port > 65535 || bufsize > (unsigned int)INT_MAX/1024)
+	{
+#if defined(_WINDOWS)
+		WSASetLastError(WSAEINVAL);
+#else
+		errno = EINVAL;
+#endif
+		GetLastErrorInfo();
+		return false;
+	}
 	struct sockaddr_in          servaddr; //IPv4套接口地址定义
 	bzero(&servaddr, sizeof(servaddr)); //地址结构清零
 
 	servaddr.sin_family = m_nAddressFamily; //IPv4协议
 	servaddr.sin_addr.s_addr = htonl(INADDR_ANY);//内核指定地址
-	servaddr.sin_port = htons(m_nPort); //端口
+	servaddr.sin_port = htons((unsigned short)port); //端口
 	
 	int rcvbufsize = bufsize*1024;
 	SOCKADDRLEN paramlen = sizeof(rcvbufsize);
@@ -610,6 +644,13 @@ bool CBF_SocketUdp::BindServer(unsigned int port,unsigned int bufsize)
 		GetLastErrorInfo();
 		return false;
 	}
+	SOCKADDRLEN addrlen = sizeof(servaddr);
+	if (getsockname(m_socket, (struct sockaddr*)&servaddr, &addrlen) != 0)
+	{
+		GetLastErrorInfo();
+		return false;
+	}
+	m_nPort = ntohs(servaddr.sin_port);
 	m_bIsServer = true;
 	return true;
 }
@@ -641,11 +682,11 @@ int CBF_SocketUdp::SendTo(sockaddr_in addr,const char *databuf,unsigned int bufl
 		GetLastErrorInfo();
 		
 #ifdef AIX
-		if (m_nErrno == EWOULDBLOCK || m_nErrno == 2 || m_nErrno==0)
+		if (m_nErrno == EWOULDBLOCK || m_nErrno == EINTR || m_nErrno == 2 || m_nErrno==0)
 #elif defined(HP_UX)
-			if (m_nErrno == EWOULDBLOCK || m_nErrno==16 || m_nErrno==0 || m_nErrno==2 || m_nErrno==251)
+			if (m_nErrno == EWOULDBLOCK || m_nErrno == EINTR || m_nErrno==16 || m_nErrno==0 || m_nErrno==2 || m_nErrno==251)
 #else
-				if (m_nErrno == EWOULDBLOCK)
+				if (m_nErrno == EWOULDBLOCK || m_nErrno == EINTR)
 #endif	
 				{
 					return 0;
@@ -684,39 +725,40 @@ int CBF_SocketUdp::RecvFrom(char *databuf, unsigned int buflen,sockaddr_in &addr
 
 bool CBF_SocketUdp::BindClient(const char *sip, unsigned int port)
 {
-//	struct hostent ht;
-	unsigned int inaddr;
-	bzero(&m_sSockAddr,sizeof(sockaddr_in));
-	m_sSockAddr.sin_family = m_nAddressFamily;
-	m_nPort = port;
-	m_sSockAddr.sin_port = htons(m_nPort);
-	strcpy(m_sAddress,sip);
-
-	if (strlen(sip) < 8) //广播
+	if (sip == NULL || port > 65535 || strlen(sip) >= sizeof(m_sAddress))
 	{
 #if defined(_WINDOWS)
-		m_sSockAddr.sin_addr.S_un.S_addr = INADDR_BROADCAST;
+		WSASetLastError(WSAEINVAL);
+#else
+		errno = EINVAL;
 #endif
-#if defined(AIX) || defined(LINUX) || defined(SOLARIS) || defined(HP_UX) 
-		m_sSockAddr.sin_addr.s_addr = INADDR_ANY;
-#endif
+		GetLastErrorInfo();
+		return false;
+	}
+	struct sockaddr_in addr;
+	bzero(&addr,sizeof(addr));
+	addr.sin_family = m_nAddressFamily;
+	addr.sin_port = htons((unsigned short)port);
+	if (strlen(sip) < 7) //广播
+	{
+		addr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
 	}
 	else //指定IP
 	{
-		inaddr=inet_addr(m_sAddress);
-		if (inaddr == NULL)
+		if (inet_pton(AF_INET, sip, &addr.sin_addr) != 1)
 		{
+#if defined(_WINDOWS)
+			WSASetLastError(WSAEINVAL);
+#else
+			errno = EINVAL;
+#endif
 			GetLastErrorInfo();
 			return false;
 		}
-#if defined(_WINDOWS)
-		m_sSockAddr.sin_addr.S_un.S_addr = inaddr;
-#endif
-#if defined(AIX) || defined(LINUX) || defined(SOLARIS) || defined(HP_UX) 
-		m_sSockAddr.sin_addr.s_addr = inaddr;
-#endif	
-
 	}
+	m_sSockAddr = addr;
+	strcpy(m_sAddress,sip);
+	m_nPort = (unsigned short)port;
 	m_bIsServer = false;
 	return true;
 }
@@ -771,79 +813,45 @@ sockaddr_in & CBF_SocketUdp::GetSockAddr()
 
 int CBF_SocketUdp::CheckReadEvent(unsigned int tms)
 {
+#if defined(_WINDOWS)
+	if (m_socket == INVALID_SOCKET)
+	{
+		WSASetLastError(WSAENOTSOCK);
+		GetLastErrorInfo();
+		return -1;
+	}
+#else
+	if (m_socket < 0 || m_socket >= FD_SETSIZE)
+	{
+		errno = (m_socket < 0 ? EBADF : EINVAL);
+		GetLastErrorInfo();
+		return -1;
+	}
+#endif
 	int ret;
 	fd_set rset;
 	struct timeval tv;
 	FD_ZERO(&rset);
-	int timeout = tms;
-	if (0 == tms )
-	{
-#ifndef _WINDOWS
-		tv.tv_sec = 0;
-		tv.tv_usec = 1;
-#endif
-		FD_SET(m_socket, &rset);//加入到读select集合
+	FD_SET(m_socket, &rset);
+	tv.tv_sec = tms/1000;
+	tv.tv_usec = tms%1000*1000;
 #if defined(_WINDOWS)
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
+	ret = select(0, &rset, NULL, NULL, &tv);
 #else
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
+	ret = select(m_socket+1, &rset, NULL, NULL, &tv);
 #endif
-		if (ret == 0) //无事件发生，0无事件 <0连接已断
-		{
-			if (ret <0 )
-			{
-				GetLastErrorInfo();
-			}
-			return 0;
-		}
-		ret = FD_ISSET(m_socket,&rset);
-		if (ret != 0) //有读事件
-		{
-			return 1;
-		}
+	if (ret < 0)
+	{
+		GetLastErrorInfo();
+		return -1;
+	}
+	if (ret == 0)
+	{
 		return 0;
 	}
-	//进入超时检查
-#if defined(_WINDOWS)
-	tv.tv_sec = timeout/1000;
-	tv.tv_usec = timeout%1000*1000;
-#endif
-	unsigned long btime = CBF_Date_Time::GetTickCount();//进入超时的开始时间
-	//在超时时间内检查
-	while( timeout >0 )
+	if (FD_ISSET(m_socket,&rset) != 0)
 	{
-		FD_ZERO(&rset);
-#ifndef _WINDOWS
-		tv.tv_sec = timeout/1000;
-		tv.tv_usec = timeout%1000*1000;
-#endif
-		if (m_socket  <=0) //此种情况一般不会出现
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		FD_SET(m_socket, &rset);//加入到读select集合
-#if defined(_WINDOWS)
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#else
-		ret = select(m_socket+1, &rset, NULL, NULL, &tv);
-#endif
-		if (ret == 0) //无事件发生
-		{
-			timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
-			continue;
-		}
-		if (ret < 0) // <0连接已断
-		{
-			GetLastErrorInfo();
-			return ret;
-		}
-		ret = FD_ISSET(m_socket,&rset);
-		if (ret != 0) //有读事件
-		{
-			return 1;
-		}
-		timeout = tms - (CBF_Date_Time::GetTickCount()-btime);
+		return 1;
 	}
 	return 0;
 }

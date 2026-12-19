@@ -13,7 +13,7 @@ INC= -I$(INCBASE) -I$(INCBASE)/kernel  -I$(INCBASE)/dreb -I$(INCBASE)/dbpub -I$(
 
 
 CPPFLAGS = -m64 -g -Wall  -O2 -fpic -std=c++11 
-CPPDEFS = -m64 -DLINUX -DUNIX  -D_THREAD_SAFE 
+CPPDEFS = -m64 -DLINUX -DUNIX  -D_THREAD_SAFE -DNDSUBSCRIBE 
 
 .cpp.o:
 	$(CPP) $(CPPFLAGS) -c  $(CPPDEFS) $(INC) $< -o $@

@@ -155,7 +155,7 @@ void CDispathThread::DispatchBpu(S_BPC_RSMSG &rcvdata)
 			//分派模式，一直分派，不管空不空闲
 			for (i=m_nBegin;i<m_nEnd;i++)
 			{
-				if (m_pSockMgr->at(i)->m_sock != INVALID_SOCKET)
+				if (m_pSockMgr->at(i)->m_sock != INVALID_SOCKET && m_pSockMgr->at(i)->m_bChecked)
 				{
 					nRet = m_pSockMgr->at(i)->SendMsg(rcvdata,0);
 					if (nRet == -101)  //数据解密解压缩出错
@@ -214,7 +214,7 @@ void CDispathThread::DispatchBpu(S_BPC_RSMSG &rcvdata)
 			//分派模式，空闲分派
 			for ( ; m_nCurBpuIndex <m_nEnd ; m_nCurBpuIndex++)
 			{
-				if (m_pSockMgr->at(m_nCurBpuIndex)->m_sock != INVALID_SOCKET && m_pSockMgr->at(m_nCurBpuIndex)->IsBpuFree())
+				if (m_pSockMgr->at(m_nCurBpuIndex)->m_sock != INVALID_SOCKET && m_pSockMgr->at(m_nCurBpuIndex)->m_bChecked  && m_pSockMgr->at(m_nCurBpuIndex)->IsBpuFree())
 				{
 //					m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"发给连接[%d]的BPU处理",m_nCurBpuIndex);
 					//发送成功，置状态为忙
@@ -248,7 +248,7 @@ void CDispathThread::DispatchBpu(S_BPC_RSMSG &rcvdata)
 							rcvdata.sMsgBuf->sDBHead.nLen = 0;
 							rcvdata.sMsgBuf->sBpcHead.nBpcLen = DREBHEADLEN;
 							rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nRetCode = ERR_DATA_ENCRYPTZIP;
-							nRet == m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->SendMsg(rcvdata);
+							nRet = m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nBpuIndex)->SendMsg(rcvdata);
                             if (nRet == -101)
                             {
                                 m_pMemPool->PoolFree(rcvdata.sMsgBuf);

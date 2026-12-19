@@ -31,14 +31,7 @@ CBF_Timer::CBF_Timer()
 
 CBF_Timer::~CBF_Timer()
 {
-#ifdef _WINDOWS
-	if (m_sock != INVALID_SOCKET)
-	{
-		closesocket(m_sock);
-		m_sock = INVALID_SOCKET;
-	}
-	WSACleanup();
-#endif
+	Stop();
 }
 
 bool CBF_Timer::SetTimer(unsigned int timerid,unsigned long tms,TIME_CALL_BACK cb,void *p,unsigned short timeflag)
@@ -187,6 +180,7 @@ void CBF_Timer::Stop()
 {
 	//发送消息，停止线程
 	m_bIsExit = true;
+	Join();
 #ifdef _WINDOWS
 	if (m_sock != INVALID_SOCKET)
 	{
@@ -331,14 +325,7 @@ CBF_TimerUs::CBF_TimerUs()
 
 CBF_TimerUs::~CBF_TimerUs()
 {
-#ifdef _WINDOWS
-	if (m_sock != INVALID_SOCKET)
-	{
-		closesocket(m_sock);
-		m_sock = INVALID_SOCKET;
-	}
-	WSACleanup();
-#endif
+	Stop();
 }
 
 bool CBF_TimerUs::SetTimer(unsigned int timerid,unsigned long tus,TIME_CALL_BACK cb,void *p,unsigned short timeflag)
@@ -356,7 +343,7 @@ bool CBF_TimerUs::SetTimer(unsigned int timerid,unsigned long tus,TIME_CALL_BACK
 		st.nTimeCount = CBF_Date_Time::GetTickUS();
 	}
 	st.bIsUse = true;
-		CBF_PMutex pp(&m_mutex);
+	CBF_PMutex pp(&m_mutex);
 	LIST_TIMER_US::iterator prn;
 	for (prn=m_lTimer.begin();prn!=m_lTimer.end();prn++)
 	{
@@ -383,7 +370,7 @@ bool CBF_TimerUs::SetTimer(unsigned int timerid,unsigned long tus,TIME_CALL_BACK
 
 bool CBF_TimerUs::KillTimer(unsigned int timerid)
 {
-		CBF_PMutex pp(&m_mutex);
+	CBF_PMutex pp(&m_mutex);
 	LIST_TIMER_US::iterator prn;
 	for (prn=m_lTimer.begin();prn!=m_lTimer.end();)
 	{
@@ -469,6 +456,7 @@ void CBF_TimerUs::Stop()
 {
 	//发送消息，停止线程
 	m_bIsExit = true;
+	Join();
 #ifdef _WINDOWS
 	if (m_sock != INVALID_SOCKET)
 	{
@@ -583,7 +571,5 @@ void CBF_TimerUs::ProcessTimer()
 
 			}
 		}
-		
 	}
-
 }

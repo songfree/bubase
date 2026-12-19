@@ -55,11 +55,11 @@ int CDrebMsgThread::Run()
 		{
 			ProcessDrebData(m_rMsgData);
 		}
-		if (m_bIsCheck)
+
+		if (m_bIsCheck.exchange(false))
 		{
 			//检查应用的状态，该切换就切换
 			CheckArb();
-			m_bIsCheck = false;
 		}
 	}
 	return 0;
@@ -323,7 +323,6 @@ void CDrebMsgThread::OnMsgDrebAns(S_BPC_RSMSG &rcvdata)
 			rcvdata.sMsgBuf = NULL;
 			return;
 		}
-		
 		m_pLog->LogMp(LOG_DEBUG,__FILE__,__LINE__,"应用返回状态 app[%d %d] status[%d]",id,pid,status);
 		if (status == ARBSTATUS_UNKNOW)
 		{
@@ -331,14 +330,34 @@ void CDrebMsgThread::OnMsgDrebAns(S_BPC_RSMSG &rcvdata)
 			rcvdata.sMsgBuf = NULL;
 			return;
 		}
-		ARB_S_APPINFO *appinfo = m_tArb.UpdateArb(id,pid,status,rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
-		if (appinfo == NULL)
+		ARB_S_APPINFO* appinfo	= m_tArb.GetAppInfo(id, pid);
+		if (appinfo == NULL) //已经过期删除了
 		{
-			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"UpdateArb出错");
-			m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
-			rcvdata.sMsgBuf = NULL;
+            m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "将[%d %d] 置为备机", id, pid);
+            SwitchHost(rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nNodeId, id, pid, 0);
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
 			return;
 		}
+		//这是查询应答
+		if (status == ARBSTATUS_MASTER || status == ARBSTATUS_MASTER_AYN)
+		{
+			//应答回来的是主机
+			if (appinfo->cStatus != ARBSTATUS_MASTER && appinfo->cStatus != ARBSTATUS_MASTER_AYN)
+			{
+				//表里记录的不是主机
+                m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "将[%d %d] 置为备机", appinfo->nSvrMainId, appinfo->cSvrPrivateId);
+                SwitchHost(rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nNodeId, id, pid, 0);
+                m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+                rcvdata.sMsgBuf = NULL;
+                return;
+			}
+		}
+		//更新时间及状态
+		appinfo->nUpdateTime = time(NULL);
+		appinfo->nQueryStatusTime = appinfo->nUpdateTime;
+		appinfo->cStatus = status;
+		
 		m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
 		rcvdata.sMsgBuf = NULL;
 		return;
@@ -403,14 +422,24 @@ void CDrebMsgThread::OnMsgDrebAns(S_BPC_RSMSG &rcvdata)
 		}
 		
 		m_pLog->LogMp(LOG_DEBUG,__FILE__,__LINE__,"应用返回状态 app[%d %d] status[%d]",id,pid,status);
-		ARB_S_APPINFO *appinfo = m_tArb.UpdateArb(id,pid,status,rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
-		if (appinfo == NULL)
-		{
-			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"UpdateArb出错");
-			m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
-			rcvdata.sMsgBuf = NULL;
-			return;
-		}
+        ARB_S_APPINFO* appinfo = m_tArb.GetAppInfo(id, pid);
+        if (appinfo == NULL) //已经过期删除了
+        {
+            m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "将[%d %d] 置为备机", id, pid);
+            SwitchHost(rcvdata.sMsgBuf->sDBHead.a_Ainfo.a_nNodeId, id, pid, 0);
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
+            return;
+        }
+        //这是控制应答 只有主主才更新时间
+        if ((status == ARBSTATUS_MASTER || status == ARBSTATUS_MASTER_AYN) && (appinfo->cStatus == ARBSTATUS_MASTER || appinfo->cStatus == ARBSTATUS_MASTER_AYN))
+        {
+            //更新时间及状态
+            appinfo->nUpdateTime = time(NULL);
+            appinfo->nQueryStatusTime = appinfo->nUpdateTime;
+            appinfo->cStatus = status;
+        }
+        //如果是备机返回的，不用处理
 		m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
 		rcvdata.sMsgBuf = NULL;
 		return;
@@ -469,7 +498,7 @@ void CDrebMsgThread::OnMsgReportBpc(S_BPC_RSMSG &rcvdata)
 	rcvdata.sMsgBuf->sDBHead.nLen = len;
 	m_pDrebApi->GetLogPoint()->LogBin(LOG_DEBUG+1,__FILE__,__LINE__,"监控通知",rcvdata.sMsgBuf->sBuffer,rcvdata.sMsgBuf->sDBHead.nLen);
 	//发给总线	
-	rcvdata.sMsgBuf->sBpcHead.nIndex = 100;
+	rcvdata.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 	m_pDrebApi->SendMsg(rcvdata);
 	return;
 }
@@ -785,26 +814,108 @@ void CDrebMsgThread::OnAppPushStatus(S_BPC_RSMSG &rcvdata)
 		rcvdata.sMsgBuf = NULL;
 		return;
 	}
-	
-
 	m_pLog->LogMp(LOG_DEBUG,__FILE__,__LINE__,"应用推送状态 app[%d %d] status[%d]",id,pid,status);
-	ARB_S_APPINFO *appinfo = m_tArb.UpdateArb(id,pid,status,rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
-	if (appinfo == NULL)
+	ARB_S_APPINFO* appinfo=NULL;
+	if (status != ARBSTATUS_MASTER && status != ARBSTATUS_MASTER_AYN)  //不是主机直接更新
 	{
-		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"UpdateArb出错");
-		m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
-		rcvdata.sMsgBuf = NULL;
+		appinfo = m_tArb.UpdateArb(id, pid, status, rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
+        m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+        rcvdata.sMsgBuf = NULL;
 		return;
 	}
-	m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
-	rcvdata.sMsgBuf = NULL;
+	std::vector<ARB_S_APPINFO*> svrlist;
+	m_tArb.GetAppInfo(id, svrlist);
+	int nMasterId=-1;
+
+    for (int j = 0; j < svrlist.size(); j++)
+    {
+        if (svrlist[j]->cStatus == ARBSTATUS_MASTER || svrlist[j]->cStatus == ARBSTATUS_MASTER_AYN)
+        {
+			nMasterId = j;
+			break;
+		}
+	}
+	if (nMasterId < 0)
+	{
+		//没有主机
+        appinfo = m_tArb.UpdateArb(id, pid, status, rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
+        m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+        rcvdata.sMsgBuf = NULL;
+		return;
+	}
+	//有主机，这个也是主，是否相同
+	if (svrlist[nMasterId]->nSvrMainId == id && svrlist[nMasterId]->cSvrPrivateId == pid)
+	{
+		//相同就更新时间
+		svrlist[nMasterId]->cStatus = status;
+		svrlist[nMasterId]->nUpdateTime = time(NULL);
+        m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+        rcvdata.sMsgBuf = NULL;
+		return;
+	}
+	int curtime = time(NULL);
+	//同是主机，但是不相同，要比较
+    appinfo = m_tArb.GetAppInfo(id, pid);
+    if (appinfo == NULL) //已经过期删除了
+    {
+		if (curtime - svrlist[nMasterId]->nUpdateTime > ((CArbResource*)m_pRes)->m_nSwitchTime)	//原主机有问题了
+		{
+            if (SwitchHost(svrlist[nMasterId]->nNodeId, svrlist[nMasterId]->nSvrMainId, svrlist[nMasterId]->cSvrPrivateId, 0))
+            {
+				svrlist[nMasterId]->cStatus = ARBSTATUS_UNKNOW;
+                SetSwitchTime(svrlist);
+            }
+            appinfo = m_tArb.UpdateArb(id, pid, status, rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId);
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
+            return;
+		}
+		else  //原主机没有问题，怎么会有新的主机的通知过来，防止
+		{
+			//直接通知它变为备机吧
+            if (SwitchHost(rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId, id, pid, 0))
+            {
+            }
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
+			return;
+		}
+    }
+	else
+	{
+		//切换时状态已经不一样，这样不应该走到的
+        if (curtime - svrlist[nMasterId]->nUpdateTime > ((CArbResource*)m_pRes)->m_nSwitchTime)	//原主机有问题了
+        {
+            if (SwitchHost(svrlist[nMasterId]->nNodeId, svrlist[nMasterId]->nSvrMainId, svrlist[nMasterId]->cSvrPrivateId, 0))
+            {
+                svrlist[nMasterId]->cStatus = ARBSTATUS_UNKNOW;
+                
+            }
+			SetSwitchTime(svrlist);
+            appinfo->cStatus = status;
+			appinfo->nUpdateTime = time(NULL);
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
+            return;
+        }
+        else  //原主机没有问题，怎么会有新的主机的通知过来，防止
+        {
+            //直接通知它变为备机吧
+            if (SwitchHost(rcvdata.sMsgBuf->sDBHead.s_Sinfo.s_nNodeId, id, pid, 0))
+            {
+            }
+            m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+            rcvdata.sMsgBuf = NULL;
+            return;
+        }
+	}
 	return;
 	
 }
 
 void CDrebMsgThread::OnCheck()
 {
-	m_bIsCheck = true;	
+	m_bIsCheck.exchange(true);	
 }
 
 void CDrebMsgThread::CheckArb()
@@ -876,13 +987,13 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 		//刚切换，不用检查了
 		return;
 	}
+	CInt iset;
 	bool isSwitch=false;//是否主备切换
 	bool isMaster=false;//是否有主机
 	bool isBackup=false;//是否有备机
 	int  nMasterId=-1;//主机的ID
 	int  nBackupId=-1;//备机的ID  需要切为主的备机ID
 	//检查更新时间 是否要发查询
-	
 	unsigned int curtime = time(NULL);
 	unsigned int utime=curtime;
 	for (int j=0 ; j<appinfo.size() ; j++)
@@ -893,12 +1004,15 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 		{
 			if (nMasterId >=0)
 			{
-				m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"APP[%d]有多个主机 [%d %d] [%d %d]",\
-					appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,\
+				//前面已有一个主机，这个主机排在后面，所以它要降级
+				m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"APP[%d]有多个主机 [%d %d] [%d %d]",appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,\
 					appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId);
-				m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"APP[%d]有多个主机,将[%d %d] 置为备机",appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId);
-				SwitchHost(appinfo[j]->nNodeId,appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId,0);
-				SetSwitchTime(appinfo);
+				m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"APP 有多个主机,将[%d %d] 置为备机",appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId);
+				if (SwitchHost(appinfo[j]->nNodeId, appinfo[j]->nSvrMainId, appinfo[j]->cSvrPrivateId, 0))
+				{
+					appinfo[j]->cStatus = ARBSTATUS_UNKNOW;
+					SetSwitchTime(appinfo);
+				}
 				continue ;
 			}
 			//主机
@@ -927,15 +1041,15 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 				//继续循环
 				continue ;
 			}
-			
 		}
-		if (appinfo[j]->cStatus != ARBSTATUS_MASTER && appinfo[j]->cStatus != ARBSTATUS_MASTER_AYN)
+		else //备机或状态未确认的
 		{
-			
 			//若2分钟未更新，则删除
 			if (curtime - appinfo[j]->nUpdateTime > 60*2)
 			{
-				m_tArb.DeleteApp(appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId);
+				//m_tArb.DeleteApp(appinfo[j]->nSvrMainId,appinfo[j]->cSvrPrivateId);
+				iset.Add(j);
+				appinfo[j]->cStatus = ARBSTATUS_DELETE;
 			}
 			else
 			{
@@ -947,21 +1061,8 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 				if (!isBackup)
 				{
 					isBackup = true;
-					nBackupId = j;
-					utime = appinfo[j]->nAddTime;
-				}
-				//找出更新时间在m_nSwitchTime-2之内并且加入时间最早的一个
-				if (curtime - appinfo[j]->nUpdateTime < ((CArbResource *)m_pRes)->m_nSwitchTime-2)
-				{
-					//发现有一个备机的加入时间更早，则置为此备机
-					if (utime > appinfo[j]->nAddTime)
-					{
-						utime = appinfo[j]->nAddTime;
-						nBackupId = j;
-					}
 				}
 			}
-			
 		}
 	}
 	
@@ -969,24 +1070,50 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 	{
 		if (isBackup)//有备机
 		{
-			appinfo[nMasterId]->cStatus = ARBSTATUS_UNKNOW;
-			appinfo[nBackupId]->cStatus = ARBSTATUS_MASTER;
-			m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"服务[%d %d]切为ARBSTATUS_UNKNOW 服务[%d %d]切为主",\
-				appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,\
-				appinfo[nBackupId]->nSvrMainId,appinfo[nBackupId]->cSvrPrivateId);
-			m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"发送主机切换 [%d %d->%d]",\
-				appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,appinfo[nBackupId]->cSvrPrivateId);
-			SwitchHost(appinfo[nMasterId]->nNodeId,appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,appinfo[nBackupId]->cSvrPrivateId);
-			SetSwitchTime(appinfo);
+            for (int j = 0; j < appinfo.size(); j++)
+            {
+				//找一个更新日期排在前面的备机
+                if (appinfo[j]->cStatus != ARBSTATUS_MASTER && appinfo[j]->cStatus != ARBSTATUS_MASTER_AYN && \
+					appinfo[j]->cStatus != ARBSTATUS_UNKNOW && appinfo[j]->cStatus != ARBSTATUS_DELETE  && \
+					curtime - appinfo[j]->nUpdateTime < ((CArbResource*)m_pRes)->m_nSwitchTime - 2)
+                {
+					nBackupId = j;
+					break;
+				}
+			}
+			if (nBackupId >= 0)	//有健康的备机
+			{
+                m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "服务[%d %d]切为ARBSTATUS_UNKNOW 服务[%d %d]切为主", \
+                    appinfo[nMasterId]->nSvrMainId, appinfo[nMasterId]->cSvrPrivateId, \
+                    appinfo[nBackupId]->nSvrMainId, appinfo[nBackupId]->cSvrPrivateId);
+                m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "发送主机切换 [%d %d->%d]", \
+                    appinfo[nMasterId]->nSvrMainId, appinfo[nMasterId]->cSvrPrivateId, appinfo[nBackupId]->cSvrPrivateId);
+                if (SwitchHost(appinfo[nMasterId]->nNodeId, appinfo[nMasterId]->nSvrMainId, appinfo[nMasterId]->cSvrPrivateId, appinfo[nBackupId]->cSvrPrivateId))
+                {
+                    appinfo[nMasterId]->cStatus = ARBSTATUS_UNKNOW;
+                    appinfo[nBackupId]->cStatus = ARBSTATUS_MASTER;
+                    SetSwitchTime(appinfo);
+                }
+                else
+                {
+                    m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "SwitchHost 失败");
+                }
+			}
 		}
 		else
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"APP[%d] 主机[%d %d]要进行切换为ARBSTATUS_UNKNOW，但无备机进行切换",\
 				appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId);
-			appinfo[nMasterId]->cStatus = ARBSTATUS_UNKNOW;//置为未知
-			SwitchHost(appinfo[nMasterId]->nNodeId,appinfo[nMasterId]->nSvrMainId,appinfo[nMasterId]->cSvrPrivateId,0);
-			SetSwitchTime(appinfo);
-			return ;
+			
+			if (SwitchHost(appinfo[nMasterId]->nNodeId, appinfo[nMasterId]->nSvrMainId, appinfo[nMasterId]->cSvrPrivateId, 0))
+			{
+				appinfo[nMasterId]->cStatus = ARBSTATUS_UNKNOW;//置为未知
+				SetSwitchTime(appinfo);
+			}
+            else
+            {
+                m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "SwitchHost 失败");
+            }
 		}
 	}
 	else
@@ -996,19 +1123,48 @@ void CDrebMsgThread::CheckArbByApp(std::vector<ARB_S_APPINFO *> appinfo)
 		{
 			if (isBackup) //有备机
 			{
-				appinfo[nBackupId]->cStatus = ARBSTATUS_MASTER;
-				m_pLog->LogMp(LOG_INFO,__FILE__,__LINE__,"没有主机，切换 [%d %d]为主机",\
-					appinfo[nBackupId]->nSvrMainId,appinfo[nBackupId]->cSvrPrivateId);
-				SwitchHost(appinfo[nBackupId]->nNodeId,appinfo[nBackupId]->nSvrMainId,0,appinfo[nBackupId]->cSvrPrivateId);
-				SetSwitchTime(appinfo);
+                for (int j = 0; j < appinfo.size(); j++)
+                {
+                    //找一个更新日期排在前面的备机
+                    if (appinfo[j]->cStatus != ARBSTATUS_MASTER && appinfo[j]->cStatus != ARBSTATUS_MASTER_AYN && \
+						appinfo[j]->cStatus != ARBSTATUS_UNKNOW && appinfo[j]->cStatus != ARBSTATUS_DELETE && \
+						curtime - appinfo[j]->nUpdateTime < ((CArbResource*)m_pRes)->m_nSwitchTime - 2)
+                    {
+                        nBackupId = j;
+                        break;
+                    }
+                }
+                if (nBackupId >= 0)	//有健康的备机
+                {
+                    m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "没有主机，切换 [%d %d]为主机", \
+                        appinfo[nBackupId]->nSvrMainId, appinfo[nBackupId]->cSvrPrivateId);
+                    if (SwitchHost(appinfo[nBackupId]->nNodeId, appinfo[nBackupId]->nSvrMainId, 0, appinfo[nBackupId]->cSvrPrivateId))
+                    {
+                        appinfo[nBackupId]->cStatus = ARBSTATUS_MASTER;
+                        SetSwitchTime(appinfo);
+                    }
+                    else
+                    {
+                        m_pLog->LogMp(LOG_INFO, __FILE__, __LINE__, "SwitchHost 失败");
+                    }
+				}
 			}
 			
 		}
 	}
+	int id=-1;
+	bool bret = iset.First(id);
+	while (bret)
+	{
+		m_tArb.DeleteApp(appinfo[id]->nSvrMainId, appinfo[id]->cSvrPrivateId);
+		bret = iset.Next(id);
+	}
+	return;
 }
 
 void CDrebMsgThread::SendQueryHostStatus(unsigned int svr, char pid)
 {
+	int ret=0;
 	S_BPC_RSMSG data;
 	data.sMsgBuf = (PBPCCOMMSTRU)m_pDrebApi->PoolMalloc();
 	if (data.sMsgBuf == NULL)
@@ -1019,7 +1175,7 @@ void CDrebMsgThread::SendQueryHostStatus(unsigned int svr, char pid)
 	char errmsg[250];
 	bzero(errmsg,sizeof(errmsg));
 	bzero(data.sMsgBuf,sizeof(BPCCOMMSTRU));
-	data.sMsgBuf->sBpcHead.nIndex = 100;
+	data.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 	data.sMsgBuf->sDBHead.cCmd = CMD_DPCALL;
 	data.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo = ARB_SEND_QUERY;
 	data.sMsgBuf->sDBHead.d_Dinfo.d_nSvrMainId = svr;
@@ -1045,14 +1201,19 @@ void CDrebMsgThread::SendQueryHostStatus(unsigned int svr, char pid)
 		return;
 	}
 	data.sMsgBuf->sDBHead.nLen = len;
-	m_pDrebApi->SendMsg(data);
+    ret = m_pDrebApi->SendMsg(data);
+    if (ret < 0 || ret == 100)
+	{
+		m_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__, "SendQueryHostStatus SendMsg error");
+	}
 }
 
-void CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b, char b2m)
+bool CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b, char b2m)
 {
 	//发给主机切换为备机
 	S_BPC_RSMSG data;
 	char errmsg[250];
+	int ret=0;
 	unsigned int len = BPUDATASIZE;
 	if (m2b >0)
 	{
@@ -1060,12 +1221,12 @@ void CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b
 		if (data.sMsgBuf == NULL)
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"发送主机切换失败[%d %d->%d] PoolMalloc error",svr,m2b,b2m);
-			return;
+			return false;
 		}
 		
 		bzero(errmsg,sizeof(errmsg));
 		bzero(data.sMsgBuf,sizeof(BPCCOMMSTRU));
-		data.sMsgBuf->sBpcHead.nIndex = 100;
+		data.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 		data.sMsgBuf->sDBHead.cCmd = CMD_DPCALL;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo = ARB_SEND_CONTROL;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_nNodeId = drebid;
@@ -1076,29 +1237,33 @@ void CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint3 error: %s",errmsg);
 			m_pDrebApi->PoolFree(data.sMsgBuf);
-			return;
+			return false;
 		}
 		if (!m_pXdp.SetFieldValue("uint4",(unsigned int)m2b,errmsg))
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint4 error: %s",errmsg);
 			m_pDrebApi->PoolFree(data.sMsgBuf);
-			return;
+			return false;
 		}
 		if (!m_pXdp.SetFieldValue("uint9",(unsigned int)ARBSTATUS_BACKUP,errmsg))
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint9 error: %s",errmsg);
 			m_pDrebApi->PoolFree(data.sMsgBuf);
-			return;
+			return false;
 		}
 		
 		if (!m_pXdp.ToBuffer(data.sMsgBuf->sBuffer,len,errmsg))
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP ToBuffer error: %s",errmsg);
 			m_pDrebApi->PoolFree(data.sMsgBuf);
-			return;
+			return false;
 		}
 		data.sMsgBuf->sDBHead.nLen = len;
-		m_pDrebApi->SendMsg(data); //发给主机切换为备机
+		ret = m_pDrebApi->SendMsg(data);
+		if (ret < 0 || ret == 100) //发给主机切换为备机
+		{
+			return false;
+		}
 
 		SLEEP(100);
 		//发给总线取消主机的交易注册
@@ -1106,34 +1271,38 @@ void CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b
 		if (data.sMsgBuf == NULL)
 		{
 			m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"发送主机切换失败[%d %d->%d] PoolMalloc error",svr,m2b,b2m);
-			return;
+			return false;
 		}
 		bzero(data.sMsgBuf,sizeof(BPCCOMMSTRU));
-		data.sMsgBuf->sBpcHead.nIndex = 100;
+		data.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 		data.sMsgBuf->sDBHead.cCmd = CMD_DPBC_UNREGTX;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo = ARB_SEND_UNREG_SVR;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_nNodeId = drebid;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_nSvrMainId = svr;
 		data.sMsgBuf->sDBHead.d_Dinfo.d_cSvrPrivateId = m2b;
 		data.sMsgBuf->sDBHead.nLen = 0;
-		m_pDrebApi->SendMsg(data);//发给总线取消主机的交易注册
+        ret = m_pDrebApi->SendMsg(data);
+        if (ret < 0 || ret == 100) //发给主机切换为备机
+        {
+            return false;
+        }
 
 	}
 	//发给备机切换为主机
 	if (b2m<1)
 	{
 		m_pLog->LogMp(LOG_WARNNING,__FILE__,__LINE__,"控制[%d %d]为备机，不用发给备机切换为主机",svr,m2b);
-		return;
+		return true;
 	}
 
 	data.sMsgBuf = (PBPCCOMMSTRU)m_pDrebApi->PoolMalloc();
 	if (data.sMsgBuf == NULL)
 	{
 		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"发送主机切换失败[%d %d->%d] PoolMalloc error",svr,m2b,b2m);
-		return;
+		return false;
 	}
 	bzero(data.sMsgBuf,sizeof(BPCCOMMSTRU));
-	data.sMsgBuf->sBpcHead.nIndex = 100;
+	data.sMsgBuf->sBpcHead.nIndex = DREB_AUTO_ROUTE;
 	data.sMsgBuf->sDBHead.cCmd = CMD_DPCALL;
 	data.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo = ARB_SEND_CONTROL;
 	data.sMsgBuf->sDBHead.d_Dinfo.d_nNodeId = drebid;
@@ -1144,30 +1313,34 @@ void CDrebMsgThread::SwitchHost(unsigned short drebid,unsigned int svr, char m2b
 	{
 		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint3 error: %s",errmsg);
 		m_pDrebApi->PoolFree(data.sMsgBuf);
-		return;
+		return false;
 	}
 	if (!m_pXdp.SetFieldValue("uint4",(unsigned int)b2m,errmsg))
 	{
 		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint4 error: %s",errmsg);
 		m_pDrebApi->PoolFree(data.sMsgBuf);
-		return;
+		return false;
 	}
 	if (!m_pXdp.SetFieldValue("uint9",(unsigned int)ARBSTATUS_MASTER,errmsg))
 	{
 		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP SetFieldValue uint9 error: %s",errmsg);
 		m_pDrebApi->PoolFree(data.sMsgBuf);
-		return;
+		return false;
 	}
 	len = BPUDATASIZE;
 	if (!m_pXdp.ToBuffer(data.sMsgBuf->sBuffer,len,errmsg))
 	{
 		m_pLog->LogMp(LOG_ERROR,__FILE__,__LINE__,"XDP ToBuffer error: %s",errmsg);
 		m_pDrebApi->PoolFree(data.sMsgBuf);
-		return;
+		return false;
 	}
 	data.sMsgBuf->sDBHead.nLen = len;
-	m_pDrebApi->SendMsg(data);//发给备机切换为主机
-	return;
+    ret = m_pDrebApi->SendMsg(data);
+    if (ret < 0 || ret == 100) //发给主机切换为备机
+    {
+        return false;
+    }
+	return true;
 }
 
 void CDrebMsgThread::SetSwitchTime(std::vector<ARB_S_APPINFO *> &appinfo)

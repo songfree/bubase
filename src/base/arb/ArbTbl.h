@@ -17,6 +17,7 @@
 #define   ARBSTATUS_MASTER_AYN   3  //主机同步状态  3-4对应，说明主机正在和备机在同步数据 
 #define   ARBSTATUS_BACKUP       2  //备机状态
 #define   ARBSTATUS_BACKUP_AYN   4  //备机同步状态
+#define   ARBSTATUS_DELETE       5  //删除状态
 
 //记录应用主备的信息表
 typedef struct 
@@ -85,6 +86,7 @@ protected:
 
 	CIndexUInt<1>             m_index_appid;   //服务id索引
 	CPkeyUInt<2>              m_pkey;         //服务id+私有id索引，唯一索引
+	
 	
 };
 

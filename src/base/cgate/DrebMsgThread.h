@@ -27,7 +27,7 @@ public:
 	CIErrlog  *m_pLog;
 
 	virtual  bool Init(CIBF_DrebServer* bus,CBF_DrebResource *res);
-	bool SetGlobalVar(CPoolData* pooldata, CSendData* senddata, CAIO_Work* aio);
+	bool SetGlobalVar(CSendData* senddata, CAIO_Work* aio);
 
 	// 函数名: Start
 	// 编程  : 王明松 2015-4-23 15:52:29
@@ -46,7 +46,6 @@ protected:
     CMdbQuotation m_pQuotation;//存放最新的行情序号
 
 	CSendData* m_pSendData;//交易队列   总线过来的，要发给客户端的消息，放入此队列
-    CPoolData* m_pPoolData;//处理数据队列	  若重载监控指令时，将消息放入此队列，由消息线程取此队列取出发到总线
     CAIO_Work* m_pAio;	   //aio的工作线线程类，可获取aio的信息，监控指令可调用此类获取。
 	virtual int Run();
 

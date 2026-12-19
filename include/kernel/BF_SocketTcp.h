@@ -60,7 +60,10 @@ public:
 
 	// 函数名: SendFrame
 	// 编程  : 王明松 2012-4-24 12:40:35
-	// 返回  : int <0发送失败，要关闭连接了,可能发送成功一部分，datalen存已发送数据长度 >=0发送的数据长度 若和要发送的长度不等可能阻塞等原因造成，但无需关闭连接，重发剩下的即可
+    // 返回  : == 原请求长度 全部发送；> 0 且 < 原请求长度 部分发送（调用方需等待可写后续发）；
+    //         0 一个字节都没发（temporary 错误）；-1 真错误（m_nErrno 为错误码，datalen 为已发长度）
+    // 注意：EWOULDBLOCK 返回部分发送时，非阻塞 socket 调用方应先 CheckWriteEvent 等可写，
+    //       否则立即重试会忙循环。
 	// 参数  : const char *databuf   要发送的数据
 	// 参数  : unsigned int &datalen   要发送的数据长度/已发送数据长度
 	// 描述  : 按帧发送数据，目前定义最大为8192，超过此值分开发送
@@ -76,7 +79,7 @@ public:
 
 	// 函数名: Receive
 	// 编程  : 王明松 2012-4-24 11:08:27
-	// 返回  : int <0接收失败,可以关闭连接了,可能有收到数据   =0超时未收到任何数据   >0收到的数据长度
+	// 返回  : int <0接收失败,可以关闭连接了,   =0超时未收到任何数据   >0收到的数据长度
 	// 输出参数  : char *buf 接收数据
 	// 参数  : unsigned int &wantlen  输入为要收的数据长度，输出为实际收到的数据长度
 	// 参数  : unsigned int tms  超时时间ms
@@ -105,9 +108,9 @@ public:
 
 	// 函数名: CheckConnect
 	// 编程  : 王明松 2012-4-23 16:06:51
-	// 返回  : bool 
-	// 参数  : unsigned int tms  超时ms
-	// 描述  : 检查非阻塞方式连接是否建立，调用此方法前要判断m_nErrNo是否为 EWOULDBLOCK或EINPROGRESS
+	// 返回  : bool  true连接建立   当tms==0时返回false只说明连接有问题 统一close掉吧
+	// 参数  : unsigned int tms  超时ms	 
+	// 描述  : 检查非阻塞方式连接是否建立，
 	bool CheckConnect(unsigned int tms);
 
 	// 函数名: ConnectServer

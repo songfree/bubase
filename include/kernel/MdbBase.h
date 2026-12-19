@@ -3,11 +3,11 @@
 //////////////////////////////////////////////////////////////////////
 
 /***********************************************************************************
-  ç¼–ç æ—¥å¿—è®°å½•
-  ç¼–ç è€…: ç‹æ˜æ¾
-  ç¼–ç æ—¥æœŸ 2010-4-26 9:43:25
-  ç‰ˆæœ¬: V1.00 
-  è¯´æ˜: ä½¿ç”¨STLæ„å»ºçš„ä¸€ä¸ªå†…å­˜æ•°æ®æ¨¡æ¿ç±»ï¼Œç®€å•çš„å†…å­˜åº“ï¼Œæ²¡æœ‰äº‹åŠ¡
+  ±àÂëÈÕÖ¾¼ÇÂ¼
+  ±àÂëÕß: ÍõÃ÷ËÉ
+  ±àÂëÈÕÆÚ 2010-4-26 9:43:25
+  °æ±¾: V1.00 
+  ËµÃ÷: Ê¹ÓÃSTL¹¹½¨µÄÒ»¸öÄÚ´æÊı¾İÄ£°åÀà£¬¼òµ¥µÄÄÚ´æ¿â£¬Ã»ÓĞÊÂÎñ
  ***********************************************************************************/
 
 
@@ -42,6 +42,11 @@
 #include <mutex>
 #include <algorithm>
 #include <atomic>
+#include <chrono> // ½öÔÚÏµÍ³Ğ´»Ø/ÊÍ·ÅÊ±¼ÆÊ±£¬²»¸øÖğÌõÃüÖĞÂ·¾¶Ôö¼ÓÈ¡Ê±¿ªÏú¡£
+#include <type_traits> // C++11 is_pod ¼æÈİ GCC 4.8.5¡£
+#include <stdexcept>
+#include <new>
+#include <limits>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -100,7 +105,7 @@ inline std::size_t hash_val(const Types&... args)
 #endif
 
 
-//ä¸é‡å¤çš„ç´¢å¼•åŸºç±»
+//²»ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record,typename Compare>
 class CUniqueIndexBase
 {
@@ -108,11 +113,11 @@ public:
 	typedef std::set<Record,Compare> SET_;
 	typedef typename SET_::iterator LP_SET;
 	typedef typename SET_::reverse_iterator LP_SET_R;
-	SET_      m_index;//ç´¢å¼•æ•°æ®ï¼ŒRecordä¸å¯èƒ½é‡å¤
-	LP_SET    m_current;//å½“å‰ç´¢å¼•
-	LP_SET_R  m_current_r;//åå‘å½“å‰ç´¢å¼•
-    bool         m_bDroped;	 //æ˜¯å¦åˆ é™¤æ“ä½œ
-	bool      m_bIsreverse;	 //æ˜¯å¦åå‘è¿­ä»£
+	SET_      m_index;//Ë÷ÒıÊı¾İ£¬Record²»¿ÉÄÜÖØ¸´
+	LP_SET    m_current;//µ±Ç°Ë÷Òı
+	LP_SET_R  m_current_r;//·´Ïòµ±Ç°Ë÷Òı
+    bool         m_bDroped;	 //ÊÇ·ñÉ¾³ı²Ù×÷
+	bool      m_bIsreverse;	 //ÊÇ·ñ·´Ïòµü´ú
 public:
 	CUniqueIndexBase()
 	{
@@ -127,7 +132,7 @@ public:
 	{
 		m_index.clear();
 	}
-	//ç¬¬ä¸€ä¸ªå…ƒç´ 
+	//µÚÒ»¸öÔªËØ
 	bool First(Record& rt)
 	{
 		m_bIsreverse = false;
@@ -143,7 +148,7 @@ public:
 			return true;
 		}
 	}
-	//å‘ä¸‹ä¸€ä¸ªå…ƒç´ å’ŒFirsté…åˆä½¿ç”¨
+	//ÏòÏÂÒ»¸öÔªËØºÍFirstÅäºÏÊ¹ÓÃ
 	bool Next(Record& rt)
 	{
         if (!m_bDroped)
@@ -164,7 +169,7 @@ public:
             return true;
         }
 	}
-	//æœ€åä¸€ä¸ªå…ƒç´ 
+	//×îºóÒ»¸öÔªËØ
 	bool End(Record& rt)
 	{
 		m_bIsreverse = true;
@@ -180,7 +185,7 @@ public:
             return true;
         }
 	}
-	//å‘ä¸Šä¸€ä¸ªå…ƒç´ ï¼Œå’ŒENDé…åˆä½¿ç”¨
+	//ÏòÉÏÒ»¸öÔªËØ£¬ºÍENDÅäºÏÊ¹ÓÃ
 	bool Last(Record& rt)
 	{
         if (!m_bDroped)
@@ -228,12 +233,12 @@ public:
 // 		if(!r.second) *r.first = rt;
 // #endif
 	}
-	//åå‘è¿­ä»£æš‚ä¸èƒ½åˆ é™¤
+	//·´Ïòµü´úÔİ²»ÄÜÉ¾³ı
     void EraseOne()
     {
 		if (m_bIsreverse)
 		{
-			//m_index.erase(m_current_r++);//åå‘è¿­ä»£æš‚ä¸èƒ½åˆ é™¤
+			//m_index.erase(m_current_r++);//·´Ïòµü´úÔİ²»ÄÜÉ¾³ı
 		}
 		else
 		{
@@ -252,16 +257,16 @@ public:
 		return m_index.size();
 	}
 };
-//ä¸é‡å¤çš„ç´¢å¼•åŸºç±»
+//²»ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record,typename HashSet>
 class CUniqueIndexBaseUnordered
 {
 public:
     typedef std::unordered_set<Record, HashSet> SET_;
     typedef typename SET_::iterator LP_SET;
-    SET_      m_index;//ç´¢å¼•æ•°æ®ï¼ŒRecordä¸å¯èƒ½é‡å¤
-    LP_SET    m_current;//å½“å‰ç´¢å¼•
-    bool         m_bDroped;	 //æ˜¯å¦åˆ é™¤æ“ä½œ
+    SET_      m_index;//Ë÷ÒıÊı¾İ£¬Record²»¿ÉÄÜÖØ¸´
+    LP_SET    m_current;//µ±Ç°Ë÷Òı
+    bool         m_bDroped;	 //ÊÇ·ñÉ¾³ı²Ù×÷
 public:
 	CUniqueIndexBaseUnordered()
     {
@@ -275,7 +280,7 @@ public:
     {
         m_index.clear();
     }
-    //ç¬¬ä¸€ä¸ªå…ƒç´ 
+    //µÚÒ»¸öÔªËØ
     bool First(Record& rt)
     {
         m_bDroped = false;
@@ -290,7 +295,7 @@ public:
             return true;
         }
     }
-    //å‘ä¸‹ä¸€ä¸ªå…ƒç´ å’ŒFirsté…åˆä½¿ç”¨
+    //ÏòÏÂÒ»¸öÔªËØºÍFirstÅäºÏÊ¹ÓÃ
     bool Next(Record& rt)
     {
         if (!m_bDroped)
@@ -337,7 +342,7 @@ public:
         // 		if(!r.second) *r.first = rt;
         // #endif
     }
-    //åå‘è¿­ä»£æš‚ä¸èƒ½åˆ é™¤
+    //·´Ïòµü´úÔİ²»ÄÜÉ¾³ı
     void EraseOne()
     {
         m_index.erase(m_current++);
@@ -353,7 +358,7 @@ public:
     }
 };
 
-//é‡å¤çš„ç´¢å¼•åŸºç±»
+//ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record,typename Compare>
 class CRepeatIndexBase
 {
@@ -361,12 +366,12 @@ public:
 	typedef std::multiset<Record,Compare> MULTISET_;
 	typedef typename MULTISET_::iterator LP_MULTISET;
 	typedef typename MULTISET_::reverse_iterator LP_MULTISET_R;
-	MULTISET_     m_index;   //ç´¢å¼•æ•°æ® Recordå¯èƒ½æœ‰å¤šä¸ª
-	LP_MULTISET   m_current;  //å½“å‰ç´¢å¼•
-	LP_MULTISET_R m_current_r;//åå‘å½“å‰ç´¢å¼•
-	LP_MULTISET   m_end;		   //æŸ¥æ‰¾æˆ–æœ€åä¸€æ¡è®°å½•
-	bool          m_bDroped;	   //åˆ é™¤æ“ä½œ
-	bool          m_bIsreverse;	 //æ˜¯å¦åå‘è¿­ä»£
+	MULTISET_     m_index;   //Ë÷ÒıÊı¾İ Record¿ÉÄÜÓĞ¶à¸ö
+	LP_MULTISET   m_current;  //µ±Ç°Ë÷Òı
+	LP_MULTISET_R m_current_r;//·´Ïòµ±Ç°Ë÷Òı
+	LP_MULTISET   m_end;		   //²éÕÒ»ò×îºóÒ»Ìõ¼ÇÂ¼
+	bool          m_bDroped;	   //É¾³ı²Ù×÷
+	bool          m_bIsreverse;	 //ÊÇ·ñ·´Ïòµü´ú
 public:
 	CRepeatIndexBase()
 	{
@@ -381,7 +386,7 @@ public:
 	{
 		m_index.clear();
 	}
-	//ç¬¬ä¸€ä¸ªå…ƒç´ 
+	//µÚÒ»¸öÔªËØ
 	bool First(Record& rt)
 	{
 		m_bIsreverse = false;
@@ -397,7 +402,7 @@ public:
 			return true;
 		}
 	}
-	//ä¸‹ä¸€ä¸ªå…ƒç´  å’Œ Firsté…åˆä½¿ç”¨
+	//ÏÂÒ»¸öÔªËØ ºÍ FirstÅäºÏÊ¹ÓÃ
 	bool Next(Record& rt)
 	{
 		if (!m_bDroped)
@@ -418,7 +423,7 @@ public:
 			return true;
 		}
 	}
-	//æœ€åä¸€ä¸ªå…ƒç´ 
+	//×îºóÒ»¸öÔªËØ
     bool End(Record& rt)
     {
 		m_bIsreverse = true;
@@ -434,7 +439,7 @@ public:
             return true;
         }
     }
-	//ä¸Šä¸€ä¸ªå…ƒç´   å’ŒEndé…åˆä½¿ç”¨
+	//ÉÏÒ»¸öÔªËØ  ºÍEndÅäºÏÊ¹ÓÃ
     bool Last(Record& rt)
     {
         if (!m_bDroped)
@@ -455,13 +460,13 @@ public:
             return true;
         }
     }
-	//æŸ¥æ‰¾ç¬¬ä¸€ä¸ªçš„ä½ç½®å’Œæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼ŒNEXTå¯ä»¥åœ¨è¿™ä¹‹é—´å–å¾—å¤šä¸ªç›¸åŒå€¼çš„æ•°æ®
+	//²éÕÒµÚÒ»¸öµÄÎ»ÖÃºÍ×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬NEXT¿ÉÒÔÔÚÕâÖ®¼äÈ¡µÃ¶à¸öÏàÍ¬ÖµµÄÊı¾İ
 	bool Find(Record& rt)
 	{
 		m_bIsreverse = false;
 		m_bDroped=false;
 		m_current = m_index.find(rt);
-		m_end=m_index.upper_bound(rt);//ç¬¬ä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œä»¥åå¯ä»¥Nextä½¿ç”¨
+		m_end=m_index.upper_bound(rt);//µÚÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬ÒÔºó¿ÉÒÔNextÊ¹ÓÃ
 		if(m_current == m_end)
 		{
 			return false;
@@ -479,7 +484,7 @@ public:
 			}
 		}
 	}
-	//æŸ¥æ‰¾ç¬¬ä¸€ä¸ªçš„ä½ç½®ï¼ŒNEXTå¯ä»¥ç»§ç»­æ‰¾ï¼Œåªåˆ°æœ€åç»“æŸ
+	//²éÕÒµÚÒ»¸öµÄÎ»ÖÃ£¬NEXT¿ÉÒÔ¼ÌĞøÕÒ£¬Ö»µ½×îºó½áÊø
 	bool FindFirst(Record& rt)
 	{
 		m_bIsreverse = false;
@@ -509,11 +514,11 @@ public:
 		m_index.insert(rt);
 	}
 
-	void EraseOne()	  //åå‘è¿­ä»£æš‚ä¸èƒ½åˆ é™¤ 
+	void EraseOne()	  //·´Ïòµü´úÔİ²»ÄÜÉ¾³ı 
 	{
 		if (m_bIsreverse)
 		{
-			//m_index.erase(m_current_r++);//åå‘è¿­ä»£æš‚ä¸èƒ½åˆ é™¤
+			//m_index.erase(m_current_r++);//·´Ïòµü´úÔİ²»ÄÜÉ¾³ı
 		}
 		else
 		{
@@ -532,7 +537,7 @@ public:
 	}
 };
 
-//æ•´å‹ROWIDæ•°æ®,ä¸é‡å¤  è¦æ’åºï¼Œé’ˆå¯¹ç´¢å¼•åˆ é™¤åä½¿ç”¨ï¼Œå¦‚æœç›´æ¥ä½¿ç”¨æ•°æ®ï¼Œè¯·ç›´æ¥ç”¨vectorä¿å­˜rowid
+//ÕûĞÍROWIDÊı¾İ,²»ÖØ¸´  ÒªÅÅĞò£¬Õë¶ÔË÷ÒıÉ¾³ıºóÊ¹ÓÃ£¬Èç¹ûÖ±½ÓÊ¹ÓÃÊı¾İ£¬ÇëÖ±½ÓÓÃvector±£´ærowid
 class CInt
 {
 public:
@@ -635,7 +640,7 @@ public:
 	}
 };
 
-//æ•´å‹ROWIDæ•°æ®,ä¸é‡å¤ è¦æ’åºï¼Œé’ˆå¯¹ç´¢å¼•åˆ é™¤åä½¿ç”¨ï¼Œå¦‚æœç›´æ¥ä½¿ç”¨æ•°æ®ï¼Œè¯·ç›´æ¥ç”¨vectorä¿å­˜rowid
+//ÕûĞÍROWIDÊı¾İ,²»ÖØ¸´ ÒªÅÅĞò£¬Õë¶ÔË÷ÒıÉ¾³ıºóÊ¹ÓÃ£¬Èç¹ûÖ±½ÓÊ¹ÓÃÊı¾İ£¬ÇëÖ±½ÓÓÃvector±£´ærowid
 class CUInt
 {
 public:
@@ -739,15 +744,15 @@ public:
 		return m_intdata.size();
 	}
 };
-//å¤šä¸ªæ•´å‹å­—æ®µçš„ç´¢å¼•ï¼Œå¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄË÷Òı£¬¿ÉÖØ¸´
 template<int count>
 class CIndexInt
 {
 public:
 	struct Int_
 	{
-		int	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		int	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int_lt
 	{
@@ -784,7 +789,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Int_,Int_lt> m_index;//ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Int_,Int_lt> m_index;//Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexInt()
@@ -793,7 +798,7 @@ public:
 	~CIndexInt()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,...)
 	{
 		Int_ a_;
@@ -810,7 +815,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowidï¼ŒæŸ¥æ‰¾å®Œæˆåç›´æ¥ä½¿ç”¨æ•°æ®ï¼Œä¸åˆ é™¤ï¼Œç”¨æ­¤æ–¹æ³•
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid£¬²éÕÒÍê³ÉºóÖ±½ÓÊ¹ÓÃÊı¾İ£¬²»É¾³ı£¬ÓÃ´Ë·½·¨
 	bool Select(std::vector<int> &iset,int k,...)
 	{
 		Int_ a_;
@@ -833,7 +838,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  æŸ¥æ‰¾åæŒ‰rowidæ’åºï¼Œåˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  ²éÕÒºó°´rowidÅÅĞò£¬É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,int k,...)
 	{
 		Int_ a_;
@@ -857,7 +862,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,int k,...)
 	{
 		Int_ a_;
@@ -876,7 +881,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åï¼Œå¯ä»¥ç”¨Nextç›´åˆ°æœ€åæ¥æ¯”è¾ƒæŸ¥æ‰¾ï¼Œå¦‚å–èŒƒå›´çš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºó£¬¿ÉÒÔÓÃNextÖ±µ½×îºóÀ´±È½Ï²éÕÒ£¬ÈçÈ¡·¶Î§µÄÖµ
 	bool FindFirst(int &rowid,int k,...)
 	{
 		Int_ a_;
@@ -895,7 +900,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®šç´¢å¼•
+	//É¾³ıÖ¸¶¨Ë÷Òı
 	int Delete(int k,...)
 	{
 		Int_ a_;
@@ -911,7 +916,7 @@ public:
 		va_end(intp);    
 		return m_index.Erase(a_);
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowidï¼Œè‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//¸ù¾İË÷Òı²éÕÒrowid£¬ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,int k,...)
 	{
 		Int_ a_;
@@ -936,7 +941,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Int_ a_;
@@ -1001,15 +1006,15 @@ public:
 	}
 };
 
-//å¤šä¸ªæ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyInt
 {
 public:
 	struct Int_
 	{
-		int	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		int	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int_lt
 	{
@@ -1046,7 +1051,7 @@ public:
 		}
 	};
 
-	CUniqueIndexBase<Int_,Int_lt> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueIndexBase<Int_,Int_lt> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyInt()
@@ -1055,7 +1060,7 @@ public:
 	~CPkeyInt()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,...)
 	{
 		Int_ a_;
@@ -1072,7 +1077,7 @@ public:
 		m_key.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,int k,...)
 	{
 		Int_ a_;
@@ -1116,7 +1121,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
 	bool Find(int k,...)
 	{
 		Int_ a_;
@@ -1134,7 +1139,7 @@ public:
 		bret_=m_key.Find(a_);
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	int Delete(int k,...)
 	{
 		Int_ a_;
@@ -1150,7 +1155,7 @@ public:
 		va_end(intp);    
 		return m_key.Erase(a_);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
 		Int_ a_;
@@ -1216,15 +1221,15 @@ public:
 };
 
 
-//å¤šä¸ªæ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyIntUnordered
 {
 public:
     struct Int_
     {
-        int	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-        int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+        int	k[count];    //¶à¸öÕûĞÍË÷Òı
+        int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
         bool operator == (const Int_& t) const
         {
             for (int i = 0; i < count; i++)
@@ -1269,7 +1274,7 @@ public:
         }
     };
 
-    CUniqueIndexBaseUnordered<Int_, Int_hash> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueIndexBaseUnordered<Int_, Int_hash> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyIntUnordered()
@@ -1279,7 +1284,7 @@ public:
     ~CPkeyIntUnordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
     void Add(int id, ...)
     {
         Int_ a_;
@@ -1296,7 +1301,7 @@ public:
         m_key.Add(a_);
         return;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+    //²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
     bool Select(CInt& iset, int k, ...)
     {
         Int_ a_;
@@ -1340,7 +1345,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
     bool Find(int k, ...)
     {
         Int_ a_;
@@ -1358,7 +1363,7 @@ public:
         bret_ = m_key.Find(a_);
         return bret_;
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     int Delete(int k, ...)
     {
         Int_ a_;
@@ -1374,7 +1379,7 @@ public:
         va_end(intp);
         return m_key.Erase(a_);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Int_ a_;
@@ -1440,15 +1445,15 @@ public:
 };
 
 
-//å¤šä¸ªæ•´å‹å­—æ®µçš„ç´¢å¼•ï¼Œå¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄË÷Òı£¬¿ÉÖØ¸´
 template<int count>
 class CIndexUInt
 {
 public:
 	struct Int_
 	{
-		unsigned int	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		unsigned int	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int_lt
 	{
@@ -1485,7 +1490,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Int_,Int_lt> m_index;//ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Int_,Int_lt> m_index;//Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexUInt()
@@ -1494,7 +1499,7 @@ public:
 	~CIndexUInt()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,...)
 	{
 		Int_ a_;
@@ -1511,7 +1516,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  æŸ¥æ‰¾åç›´æ¥ä½¿ç”¨æ•°æ®ï¼ŒæŒ‰ç´¢å¼•æ’åºã€‚
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  ²éÕÒºóÖ±½ÓÊ¹ÓÃÊı¾İ£¬°´Ë÷ÒıÅÅĞò¡£
 	bool Select(std::vector<int> &iset,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1535,7 +1540,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid åˆ é™¤æ—¶ä½¿ç”¨ï¼ŒæŒ‰rowidæ’åº
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid É¾³ıÊ±Ê¹ÓÃ£¬°´rowidÅÅĞò
 	bool Select(CInt &iset,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1559,7 +1564,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1578,7 +1583,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªè¦æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»Òª×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(int &rowid,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1597,7 +1602,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®šç´¢å¼•
+	//É¾³ıÖ¸¶¨Ë÷Òı
 	int Delete(unsigned int k,...)
 	{
 		Int_ a_;
@@ -1613,7 +1618,7 @@ public:
 		va_end(intp);    
 		return m_index.Erase(a_);
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowidï¼Œè‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//¸ù¾İË÷Òı²éÕÒrowid£¬ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1638,7 +1643,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Int_ a_;
@@ -1703,15 +1708,15 @@ public:
 	}
 };
 
-//å¤šä¸ªæ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyUInt
 {
 public:
 	struct Int_
 	{
-		unsigned int	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		unsigned int	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int_lt
 	{
@@ -1748,7 +1753,7 @@ public:
 		}
 	};
 
-	CUniqueIndexBase<Int_,Int_lt> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueIndexBase<Int_,Int_lt> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyUInt()
@@ -1757,7 +1762,7 @@ public:
 	~CPkeyUInt()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,...)
 	{
 		Int_ a_;
@@ -1774,7 +1779,7 @@ public:
 		m_key.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨keyµÄrowid É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,unsigned int k,...)
 	{
 		Int_ a_;
@@ -1818,7 +1823,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
 	bool Find(unsigned int k,...)
 	{
 		Int_ a_;
@@ -1836,7 +1841,7 @@ public:
 		bret_=m_key.Find(a_);
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	int Delete(unsigned int k,...)
 	{
 		Int_ a_;
@@ -1852,7 +1857,7 @@ public:
 		va_end(intp);    
 		return m_key.Erase(a_);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Int_ a_;
@@ -1916,15 +1921,15 @@ public:
 		return m_key.Size();
 	}
 };
-//å¤šä¸ªæ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸öÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyUIntUnordered
 {
 public:
     struct Int_
     {
-        unsigned int k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-        int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+        unsigned int k[count];    //¶à¸öÕûĞÍË÷Òı
+        int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
         bool operator == (const Int_& t) const
         {
             for (int i = 0; i < count; i++)
@@ -1968,7 +1973,7 @@ public:
             }
         }
     };
-    CUniqueIndexBaseUnordered<Int_, Int_hash> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueIndexBaseUnordered<Int_, Int_hash> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyUIntUnordered()
@@ -1977,7 +1982,7 @@ public:
     ~CPkeyUIntUnordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
     void Add(int id, ...)
     {
         Int_ a_;
@@ -1994,7 +1999,7 @@ public:
         m_key.Add(a_);
         return;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid åˆ é™¤æ—¶ä½¿ç”¨
+    //²éÕÒÖ¸¶¨keyµÄrowid É¾³ıÊ±Ê¹ÓÃ
     bool Select(CInt& iset, unsigned int k, ...)
     {
         Int_ a_;
@@ -2038,7 +2043,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
     bool Find(unsigned int k, ...)
     {
         Int_ a_;
@@ -2056,7 +2061,7 @@ public:
         bret_ = m_key.Find(a_);
         return bret_;
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     int Delete(unsigned int k, ...)
     {
         Int_ a_;
@@ -2072,7 +2077,7 @@ public:
         va_end(intp);
         return m_key.Erase(a_);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Int_ a_;
@@ -2137,15 +2142,15 @@ public:
     }
 };
 
-//å¤šä¸ªå­—ç¬¦å­—æ®µçš„ç´¢å¼•,å¯é‡å¤
+//¶à¸ö×Ö·û×Ö¶ÎµÄË÷Òı,¿ÉÖØ¸´
 template<int length,int count>
 class CIndexCharF
 {
 public:
 	struct Char_
 	{
-		char p[count][length];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-		int  id;              //å†…å­˜è¡¨çš„rowid
+		char p[count][length];//¶à¸ö×Ö·ûË÷Òı
+		int  id;              //ÄÚ´æ±íµÄrowid
 	};
 	struct Char_lt
 	{
@@ -2166,7 +2171,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Char_,Char_lt> m_index;  //ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Char_,Char_lt> m_index;  //Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexCharF()
@@ -2175,7 +2180,7 @@ public:
 	~CIndexCharF()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,char *p,...)
 	{
 		Char_ a_;
@@ -2193,7 +2198,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  ç›´æ¥ä½¿ç”¨æŸ¥æ‰¾çš„æ•°æ®æ—¶ä½¿ç”¨ï¼ŒæŒ‰ç´¢å¼•æ’åº
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  Ö±½ÓÊ¹ÓÃ²éÕÒµÄÊı¾İÊ±Ê¹ÓÃ£¬°´Ë÷ÒıÅÅĞò
 	bool Select(std::vector<int> &iset,char *p,...)
 	{
 		Char_ a_;
@@ -2217,7 +2222,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,char *p,...)
 	{
 		Char_ a_;
@@ -2241,7 +2246,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,char *p,...)
 	{
 		Char_ a_;
@@ -2260,7 +2265,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªè¦æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»Òª×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(int &rowid,char *p,...)
 	{
 		Char_ a_;
@@ -2279,7 +2284,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®šç´¢å¼•
+	//É¾³ıÖ¸¶¨Ë÷Òı
 	int Delete(char *p,...)
 	{
 		Char_ a_;
@@ -2295,7 +2300,7 @@ public:
 		va_end(charp);
 		return m_index.Erase(a_);
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowidï¼Œè‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//¸ù¾İË÷Òı²éÕÒrowid£¬ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,char *p,...)
 	{
 		Char_ a_;
@@ -2320,7 +2325,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Char_ a_;
@@ -2386,15 +2391,15 @@ public:
 	}
 };
 
-//// å¤šä¸ªå­—ç¬¦å­—æ®µçš„key,ä¸å¯é‡å¤
+//// ¶à¸ö×Ö·û×Ö¶ÎµÄkey,²»¿ÉÖØ¸´
 template<int length,int count>
 class CPkeyCharF
 {
 public:
 	struct Char_
 	{
-		char p[count][length];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-		int  id;              //å†…å­˜è¡¨çš„rowid
+		char p[count][length];//¶à¸ö×Ö·ûË÷Òı
+		int  id;              //ÄÚ´æ±íµÄrowid
 	};
 	struct Char_lt
 	{
@@ -2415,7 +2420,7 @@ public:
 		}
 	};
 
-	CUniqueIndexBase<Char_,Char_lt> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueIndexBase<Char_,Char_lt> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyCharF()
@@ -2424,7 +2429,7 @@ public:
 	~CPkeyCharF()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
 	void Add(int id,char *p,...)
 	{
 		Char_ a_;
@@ -2443,7 +2448,7 @@ public:
 		return;
 	}
 
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨keyµÄrowid É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,char *p,...)
 	{
 		Char_ a_;
@@ -2466,7 +2471,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+	//²éÕÒÖ¸¶¨keyµÄrowid
 	bool Select(int &rowid,char *p,...)
 	{
 		Char_ a_;
@@ -2488,7 +2493,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+	//²éÕÒÖ¸¶¨keyµÄrowid
 	bool GetRowId(int &rid,char *p,...)
 	{
 		Char_ a_;
@@ -2510,7 +2515,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
 	bool Find(char *p,...)
 	{
 		Char_ a_;
@@ -2528,7 +2533,7 @@ public:
 		bret_=m_key.Find(a_);
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	int Delete(char *p,...)
 	{
 		Char_ a_;
@@ -2544,7 +2549,7 @@ public:
 		va_end(charp);
 		return m_key.Erase(a_);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Char_ a_;
@@ -2609,15 +2614,15 @@ public:
 		return m_key.Size();
 	}
 };
-//// å¤šä¸ªå­—ç¬¦å­—æ®µçš„key,ä¸å¯é‡å¤
+//// ¶à¸ö×Ö·û×Ö¶ÎµÄkey,²»¿ÉÖØ¸´
 template<int length, int count>
 class CPkeyCharFUnordered
 {
 public:
     struct Char_
     {
-        char p[count][length];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-        int  id;              //å†…å­˜è¡¨çš„rowid
+        char p[count][length];//¶à¸ö×Ö·ûË÷Òı
+        int  id;              //ÄÚ´æ±íµÄrowid
         bool operator == (const Char_& t) const
         {
             for (int i = 0; i < count; i++)
@@ -2661,7 +2666,7 @@ public:
             }
         }
     };
-    CUniqueIndexBaseUnordered<Char_, Char_hash> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueIndexBaseUnordered<Char_, Char_hash> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyCharFUnordered()
@@ -2670,7 +2675,7 @@ public:
     ~CPkeyCharFUnordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
     void Add(int id, char* p, ...)
     {
         Char_ a_;
@@ -2689,7 +2694,7 @@ public:
         return;
     }
 
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid åˆ é™¤æ—¶ä½¿ç”¨
+    //²éÕÒÖ¸¶¨keyµÄrowid É¾³ıÊ±Ê¹ÓÃ
     bool Select(CInt& iset, char* p, ...)
     {
         Char_ a_;
@@ -2712,7 +2717,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+    //²éÕÒÖ¸¶¨keyµÄrowid
     bool Select(int& rowid, char* p, ...)
     {
         Char_ a_;
@@ -2734,7 +2739,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+    //²éÕÒÖ¸¶¨keyµÄrowid
     bool GetRowId(int& rid, char* p, ...)
     {
         Char_ a_;
@@ -2756,7 +2761,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
     bool Find(char* p, ...)
     {
         Char_ a_;
@@ -2774,7 +2779,7 @@ public:
         bret_ = m_key.Find(a_);
         return bret_;
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     int Delete(char* p, ...)
     {
         Char_ a_;
@@ -2790,7 +2795,7 @@ public:
         va_end(charp);
         return m_key.Erase(a_);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Char_ a_;
@@ -2855,7 +2860,7 @@ public:
         return m_key.Size();
     }
 };
-//å¤šä¸ªå­—ç¬¦å­—æ®µçš„ä¸»é”®ï¼Œæ³¨æ„ä¸»é”®é‡Œçš„é”®å€¼æŒ‡å‘è¡¨é‡Œçš„å¯¹åº”å­—æ®µï¼ŒåŒæ—¶è¡¨å¿…é¡»ç”¨dequeï¼Œå› ä¸ºvectoråœ°å€ä¼šå˜
+//¶à¸ö×Ö·û×Ö¶ÎµÄÖ÷¼ü£¬×¢ÒâÖ÷¼üÀïµÄ¼üÖµÖ¸Ïò±íÀïµÄ¶ÔÓ¦×Ö¶Î£¬Í¬Ê±±í±ØĞëÓÃdeque£¬ÒòÎªvectorµØÖ·»á±ä
 
 template<int count>
 class CPkeyCharV
@@ -2863,8 +2868,8 @@ class CPkeyCharV
 public:
 	struct Char_
 	{
-		char *p[count];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-		int  id;              //å†…å­˜è¡¨çš„rowid
+		char *p[count];//¶à¸ö×Ö·ûË÷Òı
+		int  id;              //ÄÚ´æ±íµÄrowid
 	};
 	struct Char_lt
 	{
@@ -2885,7 +2890,7 @@ public:
 		}
 	};
 
-	CUniqueIndexBase<Char_,Char_lt> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueIndexBase<Char_,Char_lt> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyCharV()
@@ -2894,7 +2899,7 @@ public:
 	~CPkeyCharV()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
 	void Add(int id,char *p,...)
 	{
 		Char_ a_;
@@ -2912,7 +2917,7 @@ public:
 		m_key.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,char *p,...)
 	{
 		Char_ a_;
@@ -2935,7 +2940,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+	//²éÕÒÖ¸¶¨keyµÄrowid
 	bool Select(int &rid,char *p,...)
 	{
 		Char_ a_;
@@ -2957,7 +2962,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+	//²éÕÒÖ¸¶¨keyµÄrowid
 	bool GetRowId(int &rid,char *p,...)
 	{
 		Char_ a_;
@@ -2979,7 +2984,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
 	bool Find(char *p,...)
 	{
 		Char_ a_;
@@ -2997,7 +3002,7 @@ public:
 		bret_=m_key.Find(a_);
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	int Delete(char *p,...)
 	{
 		Char_ a_;
@@ -3013,7 +3018,7 @@ public:
 		va_end(charp);
 		return m_key.Erase(a_);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Char_ a_;
@@ -3098,7 +3103,7 @@ public:
 		return m_key.Size();
 	}
 };
-//å¤šä¸ªå­—ç¬¦å­—æ®µçš„ä¸»é”®ï¼Œæ³¨æ„ä¸»é”®é‡Œçš„é”®å€¼æŒ‡å‘è¡¨é‡Œçš„å¯¹åº”å­—æ®µï¼ŒåŒæ—¶è¡¨å¿…é¡»ç”¨dequeï¼Œå› ä¸ºvectoråœ°å€ä¼šå˜
+//¶à¸ö×Ö·û×Ö¶ÎµÄÖ÷¼ü£¬×¢ÒâÖ÷¼üÀïµÄ¼üÖµÖ¸Ïò±íÀïµÄ¶ÔÓ¦×Ö¶Î£¬Í¬Ê±±í±ØĞëÓÃdeque£¬ÒòÎªvectorµØÖ·»á±ä
 
 template<int count>
 class CPkeyCharVUnordered
@@ -3106,8 +3111,8 @@ class CPkeyCharVUnordered
 public:
     struct Char_
     {
-        char* p[count];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-        int  id;              //å†…å­˜è¡¨çš„rowid
+        char* p[count];//¶à¸ö×Ö·ûË÷Òı
+        int  id;              //ÄÚ´æ±íµÄrowid
         bool operator == (const Char_& t) const
         {
             for (int i = 0; i < count; i++)
@@ -3152,7 +3157,7 @@ public:
         }
     };
 
-    CUniqueIndexBaseUnordered<Char_, Char_hash> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueIndexBaseUnordered<Char_, Char_hash> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyCharVUnordered()
@@ -3161,7 +3166,7 @@ public:
     ~CPkeyCharVUnordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
     void Add(int id, char* p, ...)
     {
         Char_ a_;
@@ -3179,7 +3184,7 @@ public:
         m_key.Add(a_);
         return;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+    //²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
     bool Select(CInt& iset, char* p, ...)
     {
         Char_ a_;
@@ -3202,7 +3207,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+    //²éÕÒÖ¸¶¨keyµÄrowid
     bool Select(int& rid, char* p, ...)
     {
         Char_ a_;
@@ -3224,7 +3229,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+    //²éÕÒÖ¸¶¨keyµÄrowid
     bool GetRowId(int& rid, char* p, ...)
     {
         Char_ a_;
@@ -3246,7 +3251,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
     bool Find(char* p, ...)
     {
         Char_ a_;
@@ -3264,7 +3269,7 @@ public:
         bret_ = m_key.Find(a_);
         return bret_;
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     int Delete(char* p, ...)
     {
         Char_ a_;
@@ -3280,7 +3285,7 @@ public:
         va_end(charp);
         return m_key.Erase(a_);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Char_ a_;
@@ -3365,15 +3370,15 @@ public:
         return m_key.Size();
     }
 };
-//å¤šä¸ªå­—ç¬¦å­—æ®µçš„ç´¢å¼•ï¼Œæ³¨æ„ç´¢å¼•é‡Œçš„å€¼æŒ‡å‘è¡¨é‡Œçš„å¯¹åº”å­—æ®µ
+//¶à¸ö×Ö·û×Ö¶ÎµÄË÷Òı£¬×¢ÒâË÷ÒıÀïµÄÖµÖ¸Ïò±íÀïµÄ¶ÔÓ¦×Ö¶Î
 template<int count>
 class CIndexVarChar
 {
 public:
 	struct Char_
 	{
-		char *p[count];//å¤šä¸ªå­—ç¬¦ç´¢å¼•
-		int  id;              //å†…å­˜è¡¨çš„rowid
+		char *p[count];//¶à¸ö×Ö·ûË÷Òı
+		int  id;              //ÄÚ´æ±íµÄrowid
 	};
 	struct Char_lt
 	{
@@ -3394,7 +3399,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Char_,Char_lt> m_index;  //ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Char_,Char_lt> m_index;  //Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexVarChar()
@@ -3403,7 +3408,7 @@ public:
 	~CIndexVarChar()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
 	void Add(int id,char *p,...)
 	{
 		Char_ a_;
@@ -3421,7 +3426,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šçš„rowid  ç›´æ¥ä½¿ç”¨æ•°æ®æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨µÄrowid  Ö±½ÓÊ¹ÓÃÊı¾İÊ±Ê¹ÓÃ
 	bool Select(std::vector<int> &iset,char *p,...)
 	{
 		Char_ a_;
@@ -3445,7 +3450,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨µÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,char *p,...)
 	{
 		Char_ a_;
@@ -3470,7 +3475,7 @@ public:
 		return bret2_;
 	}
 
-	//åˆ é™¤æŒ‡å®š
+	//É¾³ıÖ¸¶¨
 	int Delete(char *p,...)
 	{
 		Char_ a_;
@@ -3486,7 +3491,7 @@ public:
 		va_end(charp);
 		return m_index.Erase(a_);
 	}
-	//åˆ é™¤ç´¢å¼•ï¼Œæ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowid,è‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//É¾³ıË÷Òı£¬¸ù¾İË÷Òı²éÕÒrowid,ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,char *p,...)
 	{
 		Char_ a_;
@@ -3511,7 +3516,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Char_ a_;
@@ -3526,7 +3531,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,char *p,...)
 	{
 		Char_ a_;
@@ -3545,7 +3550,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªè¦æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»Òª×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(int &rowid,char *p,...)
 	{
 		Char_ a_;
@@ -3613,13 +3618,13 @@ public:
 		return m_index.Size();
 	}
 };
-//ä¸€ä¸ªå­—ç¬¦å­—æ®µçš„ç´¢å¼•
+//Ò»¸ö×Ö·û×Ö¶ÎµÄË÷Òı
 class CIndexCharV
 {
 public:
 	struct Char_
 	{
-		char *p;  //å­—ç¬¦ç´¢å¼•å€¼
+		char *p;  //×Ö·ûË÷ÒıÖµ
 		int  id;  //rowid
 	};
 	struct Char_lt
@@ -3633,7 +3638,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Char_,Char_lt> m_index;////ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Char_,Char_lt> m_index;////Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexCharV()
@@ -3642,7 +3647,7 @@ public:
 	~CIndexCharV()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•
+	//Ôö¼ÓÒ»ÌõË÷Òı
 	void Add(int id,char *p)
 	{
 		Char_ a_;
@@ -3652,7 +3657,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowid,æ”¾åœ¨isetä¸­  ç›´æ¥ä½¿ç”¨æ•°æ®æ—¶ä½¿ç”¨
+	//¸ù¾İË÷Òı²éÕÒrowid,·ÅÔÚisetÖĞ  Ö±½ÓÊ¹ÓÃÊı¾İÊ±Ê¹ÓÃ
 	bool Select(std::vector<int> &iset,char *p)
 	{
 		Char_ a_;
@@ -3668,7 +3673,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowid,æ”¾åœ¨isetä¸­  åˆ é™¤æ—¶ä½¿ç”¨
+	//¸ù¾İË÷Òı²éÕÒrowid,·ÅÔÚisetÖĞ  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,char *p)
 	{
 		Char_ a_;
@@ -3684,7 +3689,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,char *p)
 	{
 		Char_ a_;
@@ -3696,7 +3701,7 @@ public:
 		return bret_;
 	}
 
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªè¦æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»Òª×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(int &rowid,char *p)
 	{
 		Char_ a_;
@@ -3707,14 +3712,14 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//åˆ é™¤ç´¢å¼•
+	//É¾³ıË÷Òı
 	int Delete(char *p)
 	{
 		Char_ a_;
 		a_.p=p;
 		return m_index.Erase(a_);
 	}
-	//åˆ é™¤ç´¢å¼•ï¼Œæ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowid,è‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//É¾³ıË÷Òı£¬¸ù¾İË÷Òı²éÕÒrowid,ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,char *p)
 	{
 		Char_ a_;
@@ -3731,7 +3736,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Char_ a_;
@@ -3797,15 +3802,15 @@ public:
 	}
 };
 
-//å¤šä¸ª64ä½æ— ç¬¦å·æ•´å‹å­—æ®µçš„ç´¢å¼•ï¼Œå¯é‡å¤
+//¶à¸ö64Î»ÎŞ·ûºÅÕûĞÍ×Ö¶ÎµÄË÷Òı£¬¿ÉÖØ¸´
 template<int count>
 class CIndexUint64
 {
 public:
 	struct Int64_
 	{
-		UINT64_	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		UINT64_	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int64_lt
 	{
@@ -3826,7 +3831,7 @@ public:
 		}
 	};
 
-	CRepeatIndexBase<Int64_,Int64_lt> m_index;//ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatIndexBase<Int64_,Int64_lt> m_index;//Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexUint64()
@@ -3835,7 +3840,7 @@ public:
 	~CIndexUint64()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,UINT64_ ind,...)
 	{
 		Int64_ a_;
@@ -3853,7 +3858,7 @@ public:
 		m_index.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  ç›´æ¥ä½¿ç”¨æ•°æ®æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  Ö±½ÓÊ¹ÓÃÊı¾İÊ±Ê¹ÓÃ
 	bool Select(std::vector<int> &iset,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3877,7 +3882,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3901,7 +3906,7 @@ public:
 		}
 		return bret2_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(int &rowid,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3921,7 +3926,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªè¦æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»Òª×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(int &rowid,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3940,7 +3945,7 @@ public:
 		rowid = a_.id;
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®šç´¢å¼•
+	//É¾³ıÖ¸¶¨Ë÷Òı
 	int Delete(UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3956,7 +3961,7 @@ public:
 		va_end(intp);    
 		return m_index.Erase(a_);
 	}
-	//æ ¹æ®ç´¢å¼•æŸ¥æ‰¾rowidï¼Œè‹¥rowidåœ¨isetä¸­å­˜åœ¨åˆ™åˆ é™¤ç´¢å¼•
+	//¸ù¾İË÷Òı²éÕÒrowid£¬ÈôrowidÔÚisetÖĞ´æÔÚÔòÉ¾³ıË÷Òı
 	void Delete(CInt iset,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -3981,7 +3986,7 @@ public:
 			bret_=m_index.Next(a_);
 		}
 	}
-	//æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+	//É¨ÃèÈ«±í£¬É¾³ırowid
 	void Delete(CInt iset)
 	{
 		Int64_ a_;
@@ -4048,15 +4053,15 @@ public:
 };
 
 
-//å¤šä¸ª64ä½æ— ç¬¦å·æ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸ö64Î»ÎŞ·ûºÅÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyUint64
 {
 public:
 	struct Int64_
 	{
-		UINT64_	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-		int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+		UINT64_	k[count];    //¶à¸öÕûĞÍË÷Òı
+		int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
 	};
 	struct Int64_lt
 	{
@@ -4093,7 +4098,7 @@ public:
 		}
 	};
 
-	CUniqueIndexBase<Int64_,Int64_lt> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueIndexBase<Int64_,Int64_lt> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyUint64()
@@ -4102,7 +4107,7 @@ public:
 	~CPkeyUint64()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(int id,UINT64_ ind,...)
 	{
 		Int64_ a_;
@@ -4120,7 +4125,7 @@ public:
 		m_key.Add(a_);
 		return;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+	//²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
 	bool Select(CInt &iset,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -4143,7 +4148,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+	//²éÕÒÖ¸¶¨keyµÄrowid
 	bool Select(int  &rid,UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -4165,7 +4170,7 @@ public:
 		}
 		return bret_;
 	}
-	//æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
 	bool Find(UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -4183,7 +4188,7 @@ public:
 		bret_=m_key.Find(a_);
 		return bret_;
 	}
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	int Delete(UINT64_ k,...)
 	{
 		Int64_ a_;
@@ -4199,7 +4204,7 @@ public:
 		va_end(intp);    
 		return m_key.Erase(a_);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
 		Int64_ a_;
@@ -4263,15 +4268,15 @@ public:
 		return m_key.Size();
 	}
 };
-//å¤šä¸ª64ä½æ— ç¬¦å·æ•´å‹å­—æ®µçš„keyï¼Œä¸å¯é‡å¤
+//¶à¸ö64Î»ÎŞ·ûºÅÕûĞÍ×Ö¶ÎµÄkey£¬²»¿ÉÖØ¸´
 template<int count>
 class CPkeyUint64Unordered
 {
 public:
     struct Int64_
     {
-        UINT64_	k[count];    //å¤šä¸ªæ•´å‹ç´¢å¼•
-        int id;          //å¯¹åº”è¡¨çš„IDï¼Œç›¸å½“äºrowid
+        UINT64_	k[count];    //¶à¸öÕûĞÍË÷Òı
+        int id;          //¶ÔÓ¦±íµÄID£¬Ïàµ±ÓÚrowid
         bool operator == (const Int64_& t) const
         {
             for (int i = 0; i < count; i++)
@@ -4316,7 +4321,7 @@ public:
         }
     };
 
-    CUniqueIndexBaseUnordered<Int64_, Int_hash> m_key;//keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueIndexBaseUnordered<Int64_, Int_hash> m_key;//keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CPkeyUint64Unordered()
@@ -4325,7 +4330,7 @@ public:
     ~CPkeyUint64Unordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
     void Add(int id, UINT64_ ind, ...)
     {
         Int64_ a_;
@@ -4343,7 +4348,7 @@ public:
         m_key.Add(a_);
         return;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid  åˆ é™¤æ—¶ä½¿ç”¨
+    //²éÕÒÖ¸¶¨keyµÄrowid  É¾³ıÊ±Ê¹ÓÃ
     bool Select(CInt& iset, UINT64_ k, ...)
     {
         Int64_ a_;
@@ -4366,7 +4371,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„rowid
+    //²éÕÒÖ¸¶¨keyµÄrowid
     bool Select(int& rid, UINT64_ k, ...)
     {
         Int64_ a_;
@@ -4388,7 +4393,7 @@ public:
         }
         return bret_;
     }
-    //æŸ¥æ‰¾æŒ‡å®škeyçš„æ•°æ®æ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyµÄÊı¾İÊÇ·ñ´æÔÚ
     bool Find(UINT64_ k, ...)
     {
         Int64_ a_;
@@ -4406,7 +4411,7 @@ public:
         bret_ = m_key.Find(a_);
         return bret_;
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     int Delete(UINT64_ k, ...)
     {
         Int64_ a_;
@@ -4422,7 +4427,7 @@ public:
         va_end(intp);
         return m_key.Erase(a_);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Int64_ a_;
@@ -4467,17 +4472,17 @@ public:
     }
 };
 
-//å†…å­˜è¡¨
+//ÄÚ´æ±í
 template<typename Record>
 class CMemTableNew  
 {
 public:
-	//songfree 20180419 æ”¹ä¸ºdequeæ˜¯å› ä¸ºvectorå­˜å‚¨æ—¶ï¼Œå¢åŠ å…ƒç´ æ—¶åŸæ¥çš„åœ°å€ä¸ºå˜ï¼Œä½¿ç”¨PKEYCHARVç­‰æŒ‡é’ˆä½œä¸ºç´¢å¼•æ—¶ä¸å¯ç”¨ã€‚
-	//typedef std::vector<Record> VECTOR_;       //å®šä¹‰ä¿å­˜å†…å­˜è¡¨æ•°æ®çš„ç±»å‹ï¼Œvectorçš„ä¸‹æ ‡ç›¸å½“äºrowid
-	typedef std::deque<Record> VECTOR_;       //å®šä¹‰ä¿å­˜å†…å­˜è¡¨æ•°æ®çš„ç±»å‹ï¼Œdequeçš„ä¸‹æ ‡ç›¸å½“äºrowid
-	std::list<int>    m_rowidpool;              //ä¿å­˜åˆ é™¤çš„å†…å­˜è¡¨æ•°æ®IDï¼Œç›¸å½“äºrowidï¼Œä¸‹æ¬¡å¢åŠ æ—¶ç›´æ¥ä½¿ç”¨         
-	VECTOR_      m_table;                  //è¡¨æ•°æ®
-	std::deque<bool> m_inuseid;                //rowidå¯¹åº”çš„æ•°æ®æ˜¯å¦åˆ é™¤
+	//songfree 20180419 ¸ÄÎªdequeÊÇÒòÎªvector´æ´¢Ê±£¬Ôö¼ÓÔªËØÊ±Ô­À´µÄµØÖ·Îª±ä£¬Ê¹ÓÃPKEYCHARVµÈÖ¸Õë×÷ÎªË÷ÒıÊ±²»¿ÉÓÃ¡£
+	//typedef std::vector<Record> VECTOR_;       //¶¨Òå±£´æÄÚ´æ±íÊı¾İµÄÀàĞÍ£¬vectorµÄÏÂ±êÏàµ±ÓÚrowid
+	typedef std::deque<Record> VECTOR_;       //¶¨Òå±£´æÄÚ´æ±íÊı¾İµÄÀàĞÍ£¬dequeµÄÏÂ±êÏàµ±ÓÚrowid
+	std::list<int>    m_rowidpool;              //±£´æÉ¾³ıµÄÄÚ´æ±íÊı¾İID£¬Ïàµ±ÓÚrowid£¬ÏÂ´ÎÔö¼ÓÊ±Ö±½ÓÊ¹ÓÃ         
+	VECTOR_      m_table;                  //±íÊı¾İ
+	std::deque<bool> m_inuseid;                //rowid¶ÔÓ¦µÄÊı¾İÊÇ·ñÉ¾³ı
 	int  m_current;
 public:
 	
@@ -4489,14 +4494,14 @@ public:
 	{
 		Clear();
 	}
-	//å½“è®°å½•åˆ é™¤æ—¶ï¼Œè¿‡æ»¤æ‰
+	//µ±¼ÇÂ¼É¾³ıÊ±£¬¹ıÂËµô
     Record *At(int index)
 	{
 		if (index <0 || index >m_table.size()-1)
 		{
 			return NULL;
 		}
-		if (m_inuseid[index]) //æ²¡æœ‰åˆ é™¤
+		if (m_inuseid[index]) //Ã»ÓĞÉ¾³ı
 		{
 			return &(m_table.at(index));
 		}
@@ -4598,33 +4603,33 @@ public:
 		}
 		return NULL;
 	}
-	//åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+	//°üÀ¨É¾³ıµÄ¼ÇÂ¼
 	int AllSize()
 	{
 		return m_table.size();
 	}
-	//ä¸åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+	//²»°üÀ¨É¾³ıµÄ¼ÇÂ¼
 	int RealSize()
 	{
 		return m_table.size()-m_rowidpool.size();
 	}
-	//ä¸åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+	//²»°üÀ¨É¾³ıµÄ¼ÇÂ¼
 	int Size()
 	{
 		return m_table.size()-m_rowidpool.size();
 	}
 };
-////å†…å­˜è¡¨
+////ÄÚ´æ±í
 //template<typename Record>
 //class CMemTable  
 //{
 //public:
 //	
-//	typedef std::vector<Record> VECTOR_;       //å®šä¹‰ä¿å­˜å†…å­˜è¡¨æ•°æ®çš„ç±»å‹ï¼Œvectorçš„ä¸‹æ ‡ç›¸å½“äºrowid
-////	typedef std::deque<Record> VECTOR_;       //å®šä¹‰ä¿å­˜å†…å­˜è¡¨æ•°æ®çš„ç±»å‹ï¼Œvectorçš„ä¸‹æ ‡ç›¸å½“äºrowid
-//	std::list<int>    m_rowidpool;              //ä¿å­˜åˆ é™¤çš„å†…å­˜è¡¨æ•°æ®IDï¼Œç›¸å½“äºrowidï¼Œä¸‹æ¬¡å¢åŠ æ—¶ç›´æ¥ä½¿ç”¨         
-//	VECTOR_      m_table;                  //è¡¨æ•°æ®
-//	std::vector<bool> m_inuseid;                //rowidå¯¹åº”çš„æ•°æ®æ˜¯å¦åˆ é™¤
+//	typedef std::vector<Record> VECTOR_;       //¶¨Òå±£´æÄÚ´æ±íÊı¾İµÄÀàĞÍ£¬vectorµÄÏÂ±êÏàµ±ÓÚrowid
+////	typedef std::deque<Record> VECTOR_;       //¶¨Òå±£´æÄÚ´æ±íÊı¾İµÄÀàĞÍ£¬vectorµÄÏÂ±êÏàµ±ÓÚrowid
+//	std::list<int>    m_rowidpool;              //±£´æÉ¾³ıµÄÄÚ´æ±íÊı¾İID£¬Ïàµ±ÓÚrowid£¬ÏÂ´ÎÔö¼ÓÊ±Ö±½ÓÊ¹ÓÃ         
+//	VECTOR_      m_table;                  //±íÊı¾İ
+//	std::vector<bool> m_inuseid;                //rowid¶ÔÓ¦µÄÊı¾İÊÇ·ñÉ¾³ı
 //	unsigned int  m_current;
 //public:
 //	
@@ -4636,14 +4641,14 @@ public:
 //	{
 //		Clear();
 //	}
-//	//å½“è®°å½•åˆ é™¤æ—¶ï¼Œè¿‡æ»¤æ‰
+//	//µ±¼ÇÂ¼É¾³ıÊ±£¬¹ıÂËµô
 //    Record *At(int index)
 //	{
 //		if (index <0 || index >m_table.size()-1)
 //		{
 //			return NULL;
 //		}
-//		if (m_inuseid[index]) //æ²¡æœ‰åˆ é™¤
+//		if (m_inuseid[index]) //Ã»ÓĞÉ¾³ı
 //		{
 //			return &(m_table.at(index));
 //		}
@@ -4745,36 +4750,36 @@ public:
 //		}
 //		return NULL;
 //	}
-//	//åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+//	//°üÀ¨É¾³ıµÄ¼ÇÂ¼
 //	int AllSize()
 //	{
 //		return m_table.size();
 //	}
-//	//ä¸åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+//	//²»°üÀ¨É¾³ıµÄ¼ÇÂ¼
 //	int RealSize()
 //	{
 //		return m_table.size()-m_rowidpool.size();
 //	}
-//	//ä¸åŒ…æ‹¬åˆ é™¤çš„è®°å½•
+//	//²»°üÀ¨É¾³ıµÄ¼ÇÂ¼
 //	int Size()
 //	{
 //		return m_table.size()-m_rowidpool.size();
 //	}
 //};
 
-//ç´¢å¼•å­—æ®µåŸºç±»
+//Ë÷Òı×Ö¶Î»ùÀà
 class CIndex_Field_Base
 {
 public:
-	int   m_nRowId;//rowidï¼Œè¡¨çš„rowid
+	int   m_nRowId;//rowid£¬±íµÄrowid
 
-	//éœ€è¦å®ç°çš„å­—æ®µç´¢å¼•æ¯”è¾ƒæ–¹æ³•
+	//ĞèÒªÊµÏÖµÄ×Ö¶ÎË÷Òı±È½Ï·½·¨
 	virtual bool operator<(const CIndex_Field_Base& field) const
 	{
 		return false;
 	}
 };
-//c++11ç”¨çš„ç´¢å¼•ä¸»é”®æ¨¡æ¿ç±»
+//c++11ÓÃµÄË÷ÒıÖ÷¼üÄ£°åÀà
 template<typename Record>
 class Index_tuple : public CIndex_Field_Base
 {
@@ -4787,7 +4792,7 @@ public:
 };
 
 
-//Index_tupleä½¿ç”¨ä¾‹å­
+//Index_tupleÊ¹ÓÃÀı×Ó
 //CKeyField<Index_tuple<tuple<UINT64_,std::string>>> m_key; 
 //Index_tuple<tuple<UINT64_,std::string>> aa ;
 //        aa.data = {info.user_id,info.mac};
@@ -4796,15 +4801,15 @@ public:
 
 
 
-//ä¸é‡å¤çš„ç´¢å¼•åŸºç±»
+//²»ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record>
 class CUniqueFieldIndexBase
 {
 public:
 	typedef std::set<Record> SET_;
 	typedef typename SET_::iterator LP_SET;
-	SET_    m_index;//ç´¢å¼•æ•°æ®ï¼ŒRecordä¸å¯èƒ½é‡å¤
-	LP_SET  m_current;//å½“å‰ç´¢å¼•
+	SET_    m_index;//Ë÷ÒıÊı¾İ£¬Record²»¿ÉÄÜÖØ¸´
+	LP_SET  m_current;//µ±Ç°Ë÷Òı
 	LP_SET  m_end;
 	LP_SET  m_begin;
     bool         m_bDroped;
@@ -4931,15 +4936,15 @@ public:
 	}
 };
 
-//ä¸é‡å¤çš„ç´¢å¼•åŸºç±»
+//²»ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record, typename HashSet>
 class CUniqueFieldIndexBaseUnordered
 {
 public:
     typedef std::unordered_set<Record, HashSet> SET_;
     typedef typename SET_::iterator LP_SET;
-    SET_    m_index;//ç´¢å¼•æ•°æ®ï¼ŒRecordä¸å¯èƒ½é‡å¤
-    LP_SET  m_current;//å½“å‰ç´¢å¼•
+    SET_    m_index;//Ë÷ÒıÊı¾İ£¬Record²»¿ÉÄÜÖØ¸´
+    LP_SET  m_current;//µ±Ç°Ë÷Òı
     LP_SET  m_end;
     LP_SET  m_begin;
     bool         m_bDroped;
@@ -5066,14 +5071,14 @@ public:
     }
 };
 
-//é‡å¤çš„ç´¢å¼•åŸºç±»
+//ÖØ¸´µÄË÷Òı»ùÀà
 template<typename Record>
 class CRepeatFieldIndexBase
 {
 public:
 	typedef std::multiset<Record> MULTISET_;
 	typedef typename MULTISET_::iterator LP_MULTISET;
-	MULTISET_    m_index;   //ç´¢å¼•æ•°æ® Recordå¯èƒ½æœ‰å¤šä¸ª
+	MULTISET_    m_index;   //Ë÷ÒıÊı¾İ Record¿ÉÄÜÓĞ¶à¸ö
 	LP_MULTISET  m_current; 
 	LP_MULTISET  m_end;
 	LP_MULTISET  m_begin;
@@ -5161,12 +5166,12 @@ public:
 			return true;
 		}
 	}
-	//æŸ¥æ‰¾ç¬¬ä¸€ä¸ªçš„ä½ç½®å’Œæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼ŒNEXTå¯ä»¥åœ¨è¿™ä¹‹é—´å–å¾—å¤šä¸ªç›¸åŒå€¼çš„æ•°æ®
+	//²éÕÒµÚÒ»¸öµÄÎ»ÖÃºÍ×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬NEXT¿ÉÒÔÔÚÕâÖ®¼äÈ¡µÃ¶à¸öÏàÍ¬ÖµµÄÊı¾İ
 	bool Find(Record& rt)
 	{
 		m_bDroped=false;
 		m_current = m_index.find(rt);
-		m_end=m_index.upper_bound(rt);//ç¬¬ä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œä»¥åå¯ä»¥Nextä½¿ç”¨
+		m_end=m_index.upper_bound(rt);//µÚÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬ÒÔºó¿ÉÒÔNextÊ¹ÓÃ
 		if(m_current == m_end)
 		{
 			return false;
@@ -5184,7 +5189,7 @@ public:
 			}
 		}
 	}
-	//æŸ¥æ‰¾ç¬¬ä¸€ä¸ªçš„ä½ç½®ï¼ŒNEXTå¯ä»¥ç»§ç»­æ‰¾ï¼Œåªè¦æœ€åç»“æŸ
+	//²éÕÒµÚÒ»¸öµÄÎ»ÖÃ£¬NEXT¿ÉÒÔ¼ÌĞøÕÒ£¬Ö»Òª×îºó½áÊø
 	bool FindFirst(Record& rt)
 	{
 		m_bDroped=false;
@@ -5234,7 +5239,7 @@ template<typename Record>
 class CKeyField
 {
 public:
-	CUniqueFieldIndexBase<Record> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+	CUniqueFieldIndexBase<Record> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CKeyField()
@@ -5243,7 +5248,7 @@ public:
 	~CKeyField()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
 	void Add(Record &rf)
 	{
 		m_key.Add(rf);
@@ -5254,12 +5259,12 @@ public:
 		return m_key.Find(rf);
 	}
 	
-	//æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+	//²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
 	bool Find(Record &rf)
 	{
 		return m_key.Find(rf);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Record a_;
@@ -5274,7 +5279,7 @@ public:
             bret_ = m_key.Next(a_);
         }
     }
-	//åˆ é™¤æŒ‡å®škey
+	//É¾³ıÖ¸¶¨key
 	void Delete(Record &rf)
 	{
 		m_key.Erase(rf);
@@ -5332,7 +5337,7 @@ template<typename Record,typename HashSet>
 class CKeyFieldUnordered
 {
 public:
-    CUniqueFieldIndexBaseUnordered<Record, HashSet> m_key;  //keyæ•°æ®ï¼Œä¸å¯é‡å¤
+    CUniqueFieldIndexBaseUnordered<Record, HashSet> m_key;  //keyÊı¾İ£¬²»¿ÉÖØ¸´
 
 public:
 	CKeyFieldUnordered()
@@ -5341,7 +5346,7 @@ public:
     ~CKeyFieldUnordered()
     {
     }
-    //å¢åŠ ä¸€æ¡ç´¢å¼•:id=rowid,ç´¢å¼•...
+    //Ôö¼ÓÒ»ÌõË÷Òı:id=rowid,Ë÷Òı...
     void Add(Record& rf)
     {
         m_key.Add(rf);
@@ -5352,12 +5357,12 @@ public:
         return m_key.Find(rf);
     }
 
-    //æŸ¥æ‰¾æŒ‡å®škeyæ˜¯å¦å­˜åœ¨
+    //²éÕÒÖ¸¶¨keyÊÇ·ñ´æÔÚ
     bool Find(Record& rf)
     {
         return m_key.Find(rf);
     }
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
         Record a_;
@@ -5372,7 +5377,7 @@ public:
             bret_ = m_key.Next(a_);
         }
     }
-    //åˆ é™¤æŒ‡å®škey
+    //É¾³ıÖ¸¶¨key
     void Delete(Record& rf)
     {
         m_key.Erase(rf);
@@ -5414,7 +5419,7 @@ template<typename Record>
 class CIndexField
 {
 public:
-	CRepeatFieldIndexBase<Record> m_index;  //ç´¢å¼•æ•°æ®ï¼Œå¯é‡å¤
+	CRepeatFieldIndexBase<Record> m_index;  //Ë÷ÒıÊı¾İ£¬¿ÉÖØ¸´
 
 public:
 	CIndexField()
@@ -5423,24 +5428,24 @@ public:
 	~CIndexField()
 	{
 	}
-	//å¢åŠ ä¸€æ¡ç´¢å¼•:rowid,ç´¢å¼•...
+	//Ôö¼ÓÒ»ÌõË÷Òı:rowid,Ë÷Òı...
 	void Add(Record &rf)
 	{
 		m_index.Add(rf);
 		return;
 	}
 	
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endç½®ä¸ºæœ€åä¸€ä¸ªå¤§äºæ­¤å€¼çš„ä½ç½®ï¼Œå¯ä»¥Nextå–åç»­ç›¸åŒçš„å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÖÃÎª×îºóÒ»¸ö´óÓÚ´ËÖµµÄÎ»ÖÃ£¬¿ÉÒÔNextÈ¡ºóĞøÏàÍ¬µÄÖµ
 	bool Find(Record &rf)
 	{
 		return m_index.Find(rf);
 	}
-	//æŸ¥æ‰¾æŒ‡å®šç´¢å¼•çš„æ•°æ®æ˜¯å¦å­˜åœ¨ï¼Œm_endä¸ºæœ€åä¸€å€¼ï¼ŒNEXTå–åªåˆ°æœ€åï¼Œå¯ä»¥æŒ‰èŒƒå›´å–å€¼
+	//²éÕÒÖ¸¶¨Ë÷ÒıµÄÊı¾İÊÇ·ñ´æÔÚ£¬m_endÎª×îºóÒ»Öµ£¬NEXTÈ¡Ö»µ½×îºó£¬¿ÉÒÔ°´·¶Î§È¡Öµ
 	bool FindFirst(Record &rf)
 	{
 		return m_index.FindFirst(rf);
 	}
-    //æ‰«æå…¨è¡¨ï¼Œåˆ é™¤rowid
+    //É¨ÃèÈ«±í£¬É¾³ırowid
     void Delete(CInt iset)
     {
 		Record a_;
@@ -5456,7 +5461,7 @@ public:
             bret_ = m_index.Next(a_);
         }
     }
-	//åˆ é™¤æŒ‡å®šç´¢å¼•
+	//É¾³ıÖ¸¶¨Ë÷Òı
 	void Delete(Record &rf)
 	{
 		Record tmp;
@@ -5588,7 +5593,7 @@ public:
 protected:
 	
 	CMemTableNew <Record *> m_table;
-	CPkeyInt<1>                     m_key;   //rowidç´¢å¼•
+	CPkeyInt<1>                     m_key;   //rowidË÷Òı
 };
 
 
@@ -5673,7 +5678,7 @@ public:
 		drtp = m_table.m_table[id];
 		return true;
 	}
-	//è¿™ä¸ªå–å€¼ï¼ŒæŒ‰ç´¢å¼•çš„æ’åºæ¥ä¿å­˜æ•°æ®
+	//Õâ¸öÈ¡Öµ£¬°´Ë÷ÒıµÄÅÅĞòÀ´±£´æÊı¾İ
 	bool SelectByNode(int nodeid, std::vector<S_TBL_SAMPLE *> &drtp)
 	{
 		std::vector<int> iset;
@@ -5687,7 +5692,7 @@ public:
 		}
 		return true;
 	}
-	//è¿™ä¸ªå–å€¼åæŒ‰rowidæ’åºï¼Œå¯èƒ½ä¸æ˜¯æƒ³è¦çš„
+	//Õâ¸öÈ¡Öµºó°´rowidÅÅĞò£¬¿ÉÄÜ²»ÊÇÏëÒªµÄ
 	bool SelectByNode(int nodeid, std::vector<S_TBL_SAMPLE> &drtp)
 	{
 		CInt iset;
@@ -5708,22 +5713,22 @@ public:
 	bool Insert(S_TBL_SAMPLE drtp)
 	{
 		int id;
-		//é€šè¿‡ä¸»é”®æŸ¥æ‰¾ï¼Œä¸å­˜åœ¨åˆ™å¢åŠ 
+		//Í¨¹ıÖ÷¼ü²éÕÒ£¬²»´æÔÚÔòÔö¼Ó
 		if (!m_pkey.Find(drtp.nNodeId,drtp.cNodePrivateId))
 		{
-			id = m_table.Add(drtp);//å¢åŠ åˆ°è¡¨
-			m_pkey.Add(id,drtp.nNodeId,drtp.cNodePrivateId);//å¢åŠ ä¸»é”®
-			m_index_node.Add(id,drtp.nNodeId);//å¢åŠ ç´¢å¼•
+			id = m_table.Add(drtp);//Ôö¼Óµ½±í
+			m_pkey.Add(id,drtp.nNodeId,drtp.cNodePrivateId);//Ôö¼ÓÖ÷¼ü
+			m_index_node.Add(id,drtp.nNodeId);//Ôö¼ÓË÷Òı
 			return true;
 		}
 		return false;
 	}
 protected:
 	
-	CMemTableNew <S_TBL_SAMPLE> m_table;        //å†…å­˜è¡¨
-	std::list<int>                m_queryResult;  //æŸ¥è¯¢ç»“æœrowidåˆ—è¡¨
-	CIndexInt<1>             m_index_node;   //idç´¢å¼•
-	CPkeyInt<2>              m_pkey;         //id+ç§æœ‰idç´¢å¼•ï¼Œå”¯ä¸€ç´¢å¼•
+	CMemTableNew <S_TBL_SAMPLE> m_table;        //ÄÚ´æ±í
+	std::list<int>                m_queryResult;  //²éÑ¯½á¹ûrowidÁĞ±í
+	CIndexInt<1>             m_index_node;   //idË÷Òı
+	CPkeyInt<2>              m_pkey;         //id+Ë½ÓĞidË÷Òı£¬Î¨Ò»Ë÷Òı
 	
 };
 
@@ -5787,13 +5792,13 @@ public:
 };
 
 
-//CKeyFieldUnordered  CKeyFieldä½¿ç”¨ä¾‹å­
+//CKeyFieldUnordered  CKeyFieldÊ¹ÓÃÀı×Ó
 class index_field_sample : public CIndex_Field_Base
 {
 public:
-    UINT64_ account_id = 0;//èµ„é‡‘è´¦å·
-    UINT64_ portfolio_id = 0;//ç­–ç•¥ID
-    char    code[33] = { 0 };//ä»£ç 
+    UINT64_ account_id = 0;//×Ê½ğÕËºÅ
+    UINT64_ portfolio_id = 0;//²ßÂÔID
+    char    code[33] = { 0 };//´úÂë
     virtual bool operator<(const index_field_sample& field) const
     {
         int ret = account_id - field.account_id;
@@ -5820,7 +5825,7 @@ public:
         }
         return false;
     }
-    //unorderedä½¿ç”¨
+    //unorderedÊ¹ÓÃ
     virtual bool operator == (const index_field_sample& field) const
     {
         if (account_id != field.account_id)
@@ -5838,7 +5843,7 @@ public:
         return true;
     }
 };
-//ä½¿ç”¨CKeyFieldUnordered CKeyFieldçš„è¡¨çš„ä¾‹å­
+//Ê¹ÓÃCKeyFieldUnordered CKeyFieldµÄ±íµÄÀı×Ó
 class CTbl_Table_Sample 
 {
 protected:
@@ -5849,10 +5854,10 @@ protected:
             return hash_val(f1.account_id, f1.portfolio_id, (std::string)f1.code);
         }
     };
-	CKeyField<index_field_sample>   m_key1; //è´¦æˆ·+ç­–ç•¥+code ä¸»é”®
-    CKeyFieldUnordered<index_field_sample, _hash>   m_key2; //è´¦æˆ·+ç­–ç•¥+code ä¸»é”®
+	CKeyField<index_field_sample>   m_key1; //ÕË»§+²ßÂÔ+code Ö÷¼ü
+    CKeyFieldUnordered<index_field_sample, _hash>   m_key2; //ÕË»§+²ßÂÔ+code Ö÷¼ü
 
-	CIndexField<index_field_sample>   m_index1; //è´¦æˆ·+ç­–ç•¥+codeç´¢å¼• 
+	CIndexField<index_field_sample>   m_index1; //ÕË»§+²ßÂÔ+codeË÷Òı 
 
 public:
 	CTbl_Table_Sample() {
@@ -5865,55 +5870,73 @@ public:
 };
 
 
-//linux makefile è¦åŠ ï¼š -D_FILE_OFFSET_BITS = 64
-// ç¼–è¯‘æœŸæ ¡éªŒï¼šT å¿…é¡»æ˜¯ trivially copyable ä¸” standard layout
+//linux makefile Òª¼Ó£º -D_FILE_OFFSET_BITS = 64
+// ±àÒëÆÚĞ£Ñé£ºT ±ØĞëÊÇ trivially copyable ÇÒ standard layout
   // CFileMapping.h
 
+// Ê¹ÓÃÔ¼¶¨£ºconst At()/operator[] Ö»¶Á£»·Ç const °æ±¾×Ô¶¯±ê¼Ç dirty¡£
+// ÏÔÊ½ MarkDirty/MarkDirtyRange ±ØĞëÔÚÍ¨¹ıÆäËû¿ÉĞ´±ğÃûĞ´ÈëÖ®Ç°µ÷ÓÃ¡£
+// dirty ²»Ö÷¶¯ÌÔÌ­£¬²»Ğ´»ØÔ­ÎÄ¼ş£»Windows ²»ÏŞÖÆ¹¤×÷¼¯£¬Linux LRU Ö»ÏŞÖÆ clean ¸ú×ÙÒ³¡£
+// COW µÄÎïÀíÒ³ÈÔÓÉ²Ù×÷ÏµÍ³¹ÜÀí£»ÕâÀï²»³ĞÅµËøÒ³£¬Ò²²»ÏŞÖÆÄÚºËÎÄ¼şÒ³»º´æ¡£
+
 // ============================================================
-// æ˜ å°„æ¨¡å¼
+// Ó³ÉäÄ£Ê½
 // ============================================================
+// [ÅúÁ¿Ğ´»Ø01] µ±Ç°´ò¿ªÖÜÆÚµÄÀÛ¼ÆÍ³¼Æ£»·¶Î§×Ö½ÚÊı²»ÊÇÊµ¼ÊÉè±¸Ğ´Èë×Ö½ÚÊı¡£
+struct S_FILEMAP_DIRECT_STATS
+{
+    uint64_t nFlushCount;      // ³É¹¦µ÷ÓÃ msync/FlushViewOfFile µÄ´ÎÊı¡£
+    uint64_t nFlushUs;         // ÏµÍ³Ğ´»Øµ÷ÓÃÀÛ¼ÆÎ¢Ãë£¬º¬Ê§°Üµ÷ÓÃ£¬²»º¬×îÖÕ fsync¡£
+    uint64_t nFlushRangeBytes; // ³É¹¦Ìá½»¸øÏµÍ³µÄÍ¬²½Çø¼äÀÛ¼Æ×Ö½Ú£»¿ÉÖØ¸´¸²¸ÇÍ¬Ò»Çø¼ä¡£
+    uint64_t nCacheMisses;     // ÊÜ¿Ø·ÃÎÊÖĞ¿éÎ´ÃüÖĞµÄ´ÎÊı£¬°üº¬Ê§°Ü³¢ÊÔ¡£
+    uint64_t nEvictions;       // ³É¹¦ÌÔÌ­µÄ¿é´ÎÊı¡£
+    uint64_t nReleaseUs;       // Linux madvise ÊÍ·Åµ÷ÓÃÀÛ¼ÆÎ¢Ãë£¬Windows ²»Ö÷¶¯ÊÍ·Å£¬¹Ì¶¨Îª 0¡£
+};
+
 enum class MapMode
 {
-    DirectWrite,   // æ¨¡å¼1ï¼šMAP_SHARED / PAGE_READWRITEï¼ŒFlush æ‰ç¡®ä¿è½ç›˜ï¼Œæ—  LRUï¼Œé€‚åˆç”Ÿæˆæ–‡ä»¶
-    CopyOnWrite    // æ¨¡å¼2ï¼šMAP_PRIVATE / PAGE_WRITECOPYï¼ŒCOW + LRUï¼Œé€€å‡ºä¸è½ç›˜
+    DirectWrite,   // Ä£Ê½1£º¹²Ïí¿ÉĞ´Ó³Éä£»¿ÉÑ¡·Ö¿éĞ´»Ø/ÌÔÌ­£»Flush È·±£³Ö¾Ã»¯
+    CopyOnWrite    // Ä£Ê½2£ºMAP_PRIVATE / PAGE_WRITECOPY£¬COW + LRU£¬ÍË³ö²»ÂäÅÌ
 };
 
 // ============================================================
-// CFileMapping<T>ï¼šè·¨å¹³å°æ–‡ä»¶æ˜ å°„ï¼Œæ”¯æŒæ¨¡å¼1ç”Ÿæˆã€æ¨¡å¼2 COW å¤„ç†
+// CFileMapping<T>£º¿çÆ½Ì¨ÎÄ¼şÓ³Éä£¬Ö§³ÖÄ£Ê½1Éú³É¡¢Ä£Ê½2 COW ´¦Àí
 // ============================================================
 template <typename T>
 class CFileMapping
 {
 public:
     // --------------------------------------------------------
-    // æ„é€  / ææ„ / æ‹·è´ / ç§»åŠ¨
+    // ¹¹Ôì / Îö¹¹ / ¿½±´ / ÒÆ¶¯
     // --------------------------------------------------------
 
-    /// @brief é»˜è®¤æ„é€ ï¼šåˆå§‹åŒ–æ‰€æœ‰å¥æŸ„ä¸ºç©ºï¼Œä¸æ‰“å¼€ä»»ä½•æ–‡ä»¶ã€‚
+    /// @brief Ä¬ÈÏ¹¹Ôì£º³õÊ¼»¯ËùÓĞ¾ä±úÎª¿Õ£¬²»´ò¿ªÈÎºÎÎÄ¼ş¡£
     CFileMapping() { InitHandles(); }
 
-    /// @brief ææ„ï¼šè°ƒç”¨ Close() é‡Šæ”¾æ˜ å°„å’Œå¥æŸ„ã€‚
+    /// @brief Îö¹¹£ºµ÷ÓÃ Close() ÊÍ·ÅÓ³ÉäºÍ¾ä±ú¡£
     ~CFileMapping() { Close(); }
 
-    /// @brief ç¦æ­¢æ‹·è´æ„é€ ï¼ˆæ˜ å°„å¥æŸ„ä¸å¯å¤åˆ¶ï¼‰ã€‚
+    /// @brief ½ûÖ¹¿½±´¹¹Ôì£¨Ó³Éä¾ä±ú²»¿É¸´ÖÆ£©¡£
     CFileMapping(const CFileMapping&) = delete;
 
-    /// @brief ç¦æ­¢æ‹·è´èµ‹å€¼ï¼ˆæ˜ å°„å¥æŸ„ä¸å¯å¤åˆ¶ï¼‰ã€‚
+    /// @brief ½ûÖ¹¿½±´¸³Öµ£¨Ó³Éä¾ä±ú²»¿É¸´ÖÆ£©¡£
     CFileMapping& operator=(const CFileMapping&) = delete;
 
-    /// @brief ç§»åŠ¨æ„é€ ï¼šæ¥ç®¡æºå¯¹è±¡çš„æ‰€æœ‰èµ„æºï¼Œæºå¯¹è±¡è¢«ç½®ç©ºã€‚
+    /// @brief ÒÆ¶¯¹¹Ôì£º½Ó¹ÜÔ´¶ÔÏóµÄËùÓĞ×ÊÔ´£¬Ô´¶ÔÏó±»ÖÃ¿Õ¡£
     CFileMapping(CFileMapping&& o) noexcept
     {
         InitHandles();
         MoveFrom(o);
     }
 
-    /// @brief ç§»åŠ¨èµ‹å€¼ï¼šå…ˆ Close() è‡ªèº«ï¼Œå†æ¥ç®¡æºå¯¹è±¡èµ„æºã€‚
+    /// @brief ÒÆ¶¯¸³Öµ£ºÏÈ Close() ×ÔÉí£¬ÔÙ½Ó¹ÜÔ´¶ÔÏó×ÊÔ´¡£
     CFileMapping& operator=(CFileMapping&& o) noexcept
     {
         if (this != &o)
         {
             Close();
+            // [ĞŞ¸Ä07] ÊÍ·ÅÊ§°ÜÊ±±£ÁôË«·½×ÊÔ´£¬±ÜÃâ¸²¸ÇÈÔÓĞĞ§µÄ¾ä±ú¡£
+            if (m_pBase || HasFileHandle()) return *this;
             InitHandles();
             MoveFrom(o);
         }
@@ -5921,16 +5944,18 @@ public:
     }
 
     // --------------------------------------------------------
-    // æ‰“å¼€æ¥å£
+    // ´ò¿ª½Ó¿Ú
     // --------------------------------------------------------
 
-    /// @brief æ¨¡å¼1ï¼šæ‰“å¼€/åˆ›å»ºæ–‡ä»¶å¹¶æ˜ å°„ byte_size å­—èŠ‚ï¼ˆMAP_SHAREDï¼‰ã€‚
-    /// @param path æ–‡ä»¶è·¯å¾„
-    /// @param byte_size æ˜ å°„å­—èŠ‚æ•°ï¼›>0 æ—¶åˆ›å»ºæˆ–è°ƒæ•´æ–‡ä»¶åˆ°è¯¥å¤§å°ï¼Œ==0 æ—¶ä½¿ç”¨æ–‡ä»¶ç°æœ‰å¤§å°
-    /// @return æˆåŠŸ trueï¼Œå¤±è´¥ falseï¼ˆé”™è¯¯ä¿¡æ¯è§ Error()ï¼‰
+    /// @brief Ä£Ê½1£º´ò¿ª/´´½¨ÎÄ¼ş²¢Ó³Éä byte_size ×Ö½Ú£¨MAP_SHARED£©¡£
+    /// @param path ÎÄ¼şÂ·¾¶
+    /// @param byte_size Ó³Éä×Ö½ÚÊı£»>0 Ê±´´½¨»òµ÷ÕûÎÄ¼şµ½¸Ã´óĞ¡£¬==0 Ê±Ê¹ÓÃÎÄ¼şÏÖÓĞ´óĞ¡
+    /// @return ³É¹¦ true£¬Ê§°Ü false£¨´íÎóĞÅÏ¢¼û Error()£©
     bool OpenDirect(const std::string& path, size_t byte_size)
     {
         Close();
+        // [ĞŞ¸Ä07] ¾ÉÊÓÍ¼ÊÍ·ÅÊ§°ÜÊ±²»¸²¸ÇÔ­¾ä±ú¡£
+        if (m_pBase || HasFileHandle()) return false;
         m_eMode = MapMode::DirectWrite;
         m_sError.clear();
 #ifdef _WIN32
@@ -5938,14 +5963,16 @@ public:
 #else
         return OpenDirectPosix(path, byte_size);
 #endif
-    }
+}
 
-    /// @brief æ¨¡å¼2ï¼šåªè¯»æ‰“å¼€æ–‡ä»¶å¹¶æ˜ å°„ä¸º COWï¼ˆMAP_PRIVATEï¼‰ã€‚
-    /// @param path æ–‡ä»¶è·¯å¾„
-    /// @return æˆåŠŸ trueï¼Œå¤±è´¥ falseï¼ˆé”™è¯¯ä¿¡æ¯è§ Error()ï¼‰
+    /// @brief Ä£Ê½2£ºÖ»¶Á´ò¿ªÎÄ¼ş²¢Ó³ÉäÎª COW£¨MAP_PRIVATE£©¡£
+    /// @param path ÎÄ¼şÂ·¾¶
+    /// @return ³É¹¦ true£¬Ê§°Ü false£¨´íÎóĞÅÏ¢¼û Error()£©
     bool OpenCow(const std::string& path)
     {
         Close();
+        // [ĞŞ¸Ä07] ¾ÉÊÓÍ¼ÊÍ·ÅÊ§°ÜÊ±²»¸²¸ÇÔ­¾ä±ú¡£
+        if (m_pBase || HasFileHandle()) return false;
         m_eMode = MapMode::CopyOnWrite;
         m_sError.clear();
 #ifdef _WIN32
@@ -5956,351 +5983,374 @@ public:
     }
 
     // --------------------------------------------------------
-    // æ¨¡å¼1 çš„ä¸¤ç§æ”¶å°¾æ–¹å¼
+    // Ä£Ê½1 µÄÁ½ÖÖÊÕÎ²·½Ê½
     // --------------------------------------------------------
 
-    /// @brief æ¨¡å¼1 ç”Ÿæˆå®Œæˆåï¼šFlush â†’ æŒ‰ actual_count æˆªæ–­ â†’ å…³é—­ã€‚ä»…ç”Ÿæˆä¸å¤„ç†æ—¶ä½¿ç”¨ã€‚
-    /// @param actual_count å®é™…å†™å…¥çš„å…ƒç´ ä¸ªæ•°ï¼Œå¿…é¡» <= Count()
-    /// @return æˆåŠŸ trueï¼Œå¤±è´¥ false
+    /// @brief Ä£Ê½1 Éú³ÉÍê³Éºó£ºFlush ¡ú °´ actual_count ½Ø¶Ï ¡ú ¹Ø±Õ¡£½öÉú³É²»´¦ÀíÊ±Ê¹ÓÃ¡£
+    /// @param actual_count Êµ¼ÊĞ´ÈëµÄÔªËØ¸öÊı£¬±ØĞë <= Count()
+    /// @return ³É¹¦ true£¬Ê§°Ü false
+    // [ĞŞ¸Ä02] ¼ì²éË¢ÅÌ¡¢½â³ıÓ³Éä¡¢½Ø¶ÏºÍ×îÖÕÍ¬²½µÄ½á¹û£¬Ê§°Ü²»ÔÙ±¨¸æ³É¹¦¡£
     bool CloseDirect(size_t actual_count)
     {
-        if (m_eMode != MapMode::DirectWrite)
+        m_sError.clear();
+        if (m_eMode != MapMode::DirectWrite || !HasFileHandle())
         {
-            m_sError = "CloseDirect: not in DirectWrite mode";
+            m_sError = "CloseDirect: no open DirectWrite file";
             return false;
-}
+        }
         if (actual_count > m_nCount)
         {
-            m_sError = "CloseDirect: actual_count exceeds mapped count";
+            m_sError = "CloseDirect: actual_count exceeds valid count";
             return false;
         }
-
-        size_t actual_bytes = actual_count * sizeof(T);
-        Flush();
-
-#ifdef _WIN32
-        if (m_pBase) { UnmapViewOfFile(m_pBase); m_pBase = nullptr; }
-        if (m_hMap) { CloseHandle(m_hMap); m_hMap = NULL; }
-        if (m_hFile != INVALID_HANDLE_VALUE)
-        {
-            LARGE_INTEGER li;
-            li.QuadPart = static_cast<LONGLONG>(actual_bytes);
-            SetFilePointerEx(m_hFile, li, NULL, FILE_BEGIN);
-            SetEndOfFile(m_hFile);
-        }
-#else
-        if (m_pBase) { munmap(m_pBase, m_nSize); m_pBase = nullptr; }
-        if (m_nFd >= 0)
-            ftruncate(m_nFd, static_cast<off_t>(actual_bytes));
-#endif
-
+        size_t bytes = 0;
+        if (!CountToBytes(actual_count, bytes) || !Flush()) return false;
+        // ÕâÒ»²½Ö®Ç°Ê§°Ü£¬Ô­Ó³ÉäÈÔÓĞĞ§£¬¿ÉÒÔÖØÊÔ¡£
+        if (!ReleaseView()) return false;
+        bool ok = SetFileSize(bytes);
+        if (ok) ok = SyncFile(); // ½Ø¶ÏÖ®ºóÍ¬²½ÎÄ¼ş³¤¶ÈµÈÔªÊı¾İ¡£
         ResetHandles();
-        m_nSize = 0;
-        m_nCount = 0;
         ClearLruState();
-        return true;
+        return ok;
     }
-    /// @brief æ¨¡å¼1ï¼šæ˜¾å¼è°ƒæ•´æ˜ å°„å¤§å°ï¼ˆæ‰©å®¹/æ”¶ç¼©ï¼‰ã€‚ä»… DirectWrite æ¨¡å¼æœ‰æ•ˆã€‚
-/// @param new_count æ–°çš„å…ƒç´ ä¸ªæ•°
-/// @return æˆåŠŸ trueï¼›å¤±è´¥ falseï¼ˆå°½åŠ›å›æ»šåˆ°åŸå¤§å°ï¼‰
-/// @note æ”¶ç¼©æ—¶è¶…å‡º new_count çš„æ•°æ®è¢«ä¸¢å¼ƒï¼›æ‰©å®¹åæ–°åŒºåŸŸåœ¨ Linux ä¸Šè¯»ä¸ºé›¶ï¼Œ
-///       Windows ä¸Šä¸ä¿è¯ä¸ºé›¶ã€‚æ¯æ¬¡è°ƒæ•´éƒ½ä¼š munmap + mmapï¼Œé¢‘ç¹è°ƒç”¨å¼€é”€è¾ƒå¤§ã€‚
-/// @warning ä¸å¯ä¸ä»»ä½•è®¿é—®å¹¶å‘è°ƒç”¨ã€‚
+    /// @brief Ä£Ê½1£ºÏÔÊ½µ÷ÕûÓ³Éä´óĞ¡£¨À©Èİ/ÊÕËõ£©¡£½ö DirectWrite Ä£Ê½ÓĞĞ§¡£
+/// @param new_count ĞÂµÄÔªËØ¸öÊı
+/// @return ³É¹¦ true£»Ê§°Ü false£¨¾¡Á¦»Ö¸´³¤¶ÈÓëÓ³Éä£¬½Ø¶ÏµÄÎ²²¿Êı¾İ²»ÄÜ»Ö¸´£©
+/// @note ÊÕËõÊ±³¬³ö new_count µÄÊı¾İ±»¶ªÆú£»À©ÈİºóĞÂÇøÓòÔÚ Linux ÉÏ¶ÁÎªÁã£¬
+///       Windows ÉÏ²»±£Ö¤ÎªÁã¡£Ã¿´Îµ÷Õû¶¼»á munmap + mmap£¬Æµ·±µ÷ÓÃ¿ªÏú½Ï´ó¡£
+/// @warning ²»¿ÉÓëÈÎºÎ·ÃÎÊ²¢·¢µ÷ÓÃ¡£
+    // [ĞŞ¸Ä03] Ğ£Ñé³¤¶È£»»Ö¸´Ó³ÉäÊ±±£ÁôÔ­ÓĞĞ§ÌõÊı£»»Ö¸´Ê§°ÜÔò¹Ø±Õ²¢ÇåÁã×´Ì¬¡£
     bool Resize(size_t new_count)
     {
-        if (m_eMode != MapMode::DirectWrite)
+        m_sError.clear();
+        if (m_eMode != MapMode::DirectWrite || !HasFileHandle())
         {
-            m_sError = "Resize: only valid in DirectWrite mode";
+            m_sError = "Resize: no open DirectWrite file";
             return false;
         }
-
-        size_t new_bytes = new_count * sizeof(T);
+        size_t new_bytes = 0;
+        if (!CountToBytes(new_count, new_bytes)) return false;
         if (new_bytes == m_nSize)
-            return true;
-
-        // æ”¶ç¼©å‰å…ˆ Flushï¼Œé¿å…æˆªæ–­ä¸¢å¼ƒå°šæœªå†™å›çš„æ•°æ®
-        if (new_bytes < m_nSize)
-            Flush();
-
-        size_t old_size = m_nSize;
-
-#ifdef _WIN32
-        if (m_pBase) { UnmapViewOfFile(m_pBase); m_pBase = nullptr; }
-        if (m_hMap) { CloseHandle(m_hMap); m_hMap = NULL; }
-
-        LARGE_INTEGER li;
-        li.QuadPart = static_cast<LONGLONG>(new_bytes);
-        if (!SetFilePointerEx(m_hFile, li, NULL, FILE_BEGIN) ||
-            !SetEndOfFile(m_hFile))
         {
-            m_sError = "Resize: SetEndOfFile failed: " +
-                std::to_string(GetLastError());
-            RestoreFileSizeWindows(old_size);
-            RemapDirectWindows(old_size);
-            return false;
-        }
-
-        if (new_bytes == 0)
-        {
-            m_nSize = 0;
-            m_nCount = 0;
+            m_nCount = new_count; // SetCount() ËõĞ¡ºó£¬Resize() ¿ÉÏÔÊ½»Ö¸´ÈİÁ¿¶ÔÓ¦µÄÌõÊı¡£
             return true;
         }
-
-        if (!RemapDirectWindows(new_bytes))
+        if ((DirectCacheEnabled() || new_bytes < m_nSize) && !Flush()) return false;
+        const size_t old_size = m_nSize;
+        const size_t old_count = m_nCount;
+        if (!ReleaseView()) return false;
+        ClearLruState(false); // ¾ÉÊÓÍ¼¿é¸ú×ÙÊ§Ğ§£¬µ«±£Áô±¾´ÎÎÄ¼şµÄÀÛ¼ÆÍ³¼Æ¡£
+        if (!SetFileSize(new_bytes))
         {
-            // å›æ»šï¼šæ–‡ä»¶å¤§å°æ¢å¤ï¼Œé‡æ–°æ˜ å°„æ—§å¤§å°
-            RestoreFileSizeWindows(old_size);
-            RemapDirectWindows(old_size);
-            m_sError = "Resize: remap failed";
+            const std::string error = m_sError;
+            RestoreDirectState(old_size, old_count, error);
             return false;
         }
-#else
-        if (m_pBase) { munmap(m_pBase, m_nSize); m_pBase = nullptr; }
-
-        if (ftruncate(m_nFd, static_cast<off_t>(new_bytes)) != 0)
+        if (!MapCurrentFile(new_bytes, MapMode::DirectWrite))
         {
-            m_sError = std::string("Resize: ftruncate failed: ") +
-                std::strerror(errno);
-            RemapDirectPosix(old_size);
+            const std::string error = m_sError;
+            RestoreDirectState(old_size, old_count, error);
             return false;
         }
-
-        if (new_bytes == 0)
-        {
-            m_nSize = 0;
-            m_nCount = 0;
-            return true;
-        }
-
-        void* p = mmap(nullptr, new_bytes, PROT_READ | PROT_WRITE,
-            MAP_SHARED, m_nFd, 0);
-        if (p == MAP_FAILED)
-        {
-            m_sError = std::string("Resize: mmap failed: ") +
-                std::strerror(errno);
-            // å›æ»šæ–‡ä»¶å¤§å°å¹¶é‡æ–°æ˜ å°„
-            ftruncate(m_nFd, static_cast<off_t>(old_size));
-            RemapDirectPosix(old_size);
-            return false;
-        }
-        m_pBase = p;
-        m_nSize = new_bytes;
         m_nCount = new_count;
-#endif
         return true;
     }
-    /// @brief æ¨¡å¼1 ç”Ÿæˆå®Œæˆåï¼šFlush â†’ æŒ‰ actual_count æˆªæ–­ â†’ å°±åœ°é‡æ–°æ˜ å°„ä¸º COWã€‚
-    ///        ä¸é‡æ–°æ‰“å¼€æ–‡ä»¶ï¼Œå¤ç”¨æ–‡ä»¶å¥æŸ„ã€‚
-    /// @param actual_count å®é™…å†™å…¥çš„å…ƒç´ ä¸ªæ•°ï¼Œå¿…é¡» <= Count()
-    /// @return æˆåŠŸ trueï¼›æˆåŠŸå Mode()==CopyOnWriteï¼ŒCount()==actual_countï¼ŒLRU/dirty çŠ¶æ€å·²æ¸…ç©º
-    bool SwitchToCow(size_t actual_count)
+    //½öÉèÖÃÊµ¼ÊÊı¾İÌõÊı£¬²»ÖØĞÂÓ³Éä
+    // [ĞŞ¸Ä04] Ö»ËõĞ¡ÓĞĞ§ÌõÊı£»m_nSize Ê¼ÖÕ±£´æÕæÊµÓ³Éä³¤¶È£¬²»ÄÜ¸ú×ÅËõĞ¡¡£
+    bool SetCount(size_t new_count)
     {
+        m_sError.clear();
         if (m_eMode != MapMode::DirectWrite)
         {
-            m_sError = "SwitchToCow: not in DirectWrite mode";
+            m_sError = "SetCount: only valid in DirectWrite mode";
+            return false;
+        }
+        if (new_count > m_nCount)
+        {
+            m_sError = "SetCount: new_count exceeds current count";
+            return false;
+        }
+        m_nCount = new_count;
+        return true;
+    }
+    /// @brief Ä£Ê½1 Éú³ÉÍê³Éºó£ºFlush ¡ú °´ actual_count ½Ø¶Ï ¡ú ¾ÍµØÖØĞÂÓ³ÉäÎª COW¡£
+    ///        ²»ÖØĞÂ´ò¿ªÎÄ¼ş£¬¸´ÓÃÎÄ¼ş¾ä±ú¡£
+    /// @param actual_count Êµ¼ÊĞ´ÈëµÄÔªËØ¸öÊı£¬±ØĞë <= Count()
+    /// @return ³É¹¦ true£»³É¹¦ºó Mode()==CopyOnWrite£¬Count()==actual_count£¬LRU/dirty ×´Ì¬ÒÑÇå¿Õ
+    // [ĞŞ¸Ä02/07] ÈÔÔÚ DirectWrite ½×¶ÎÍê³ÉË¢ÅÌºÍ½Ø¶Ï£¬ÔÙ½¨Á¢ COW Ó³Éä¡£
+    bool SwitchToCow(size_t actual_count)
+    {
+        m_sError.clear();
+        if (m_eMode != MapMode::DirectWrite || !HasFileHandle())
+        {
+            m_sError = "SwitchToCow: no open DirectWrite file";
             return false;
         }
         if (actual_count > m_nCount)
         {
-            m_sError = "SwitchToCow: actual_count exceeds mapped count";
+            m_sError = "SwitchToCow: actual_count exceeds valid count";
             return false;
         }
-
-        size_t actual_bytes = actual_count * sizeof(T);
-
-        // 1) å…ˆ Flushï¼Œç¡®ä¿æ•°æ®è½ç›˜åå†æˆªæ–­ï¼Œé¿å…ä¸¢æ•°æ®
-        Flush();
-
-        // 2) é‡Šæ”¾æ—§æ˜ å°„ï¼Œä¿ç•™æ–‡ä»¶å¥æŸ„
-#ifdef _WIN32
-        if (m_pBase) { UnmapViewOfFile(m_pBase); m_pBase = nullptr; }
-        if (m_hMap) { CloseHandle(m_hMap); m_hMap = NULL; }
-
-        // 3) æˆªæ–­åˆ°å®é™…å¤§å°
-        LARGE_INTEGER li;
-        li.QuadPart = static_cast<LONGLONG>(actual_bytes);
-        if (!SetFilePointerEx(m_hFile, li, NULL, FILE_BEGIN) ||
-            !SetEndOfFile(m_hFile))
+        size_t bytes = 0;
+        if (!CountToBytes(actual_count, bytes) || !Flush()) return false;
+        if (!ReleaseView()) return false;
+        if (!SetFileSize(bytes) || !SyncFile() ||
+            !MapCurrentFile(bytes, MapMode::CopyOnWrite))
         {
-            m_sError = "SetEndOfFile failed: " + std::to_string(GetLastError());
             ResetHandles();
-            m_nSize = 0; m_nCount = 0;
-            return false;
-        }
-
-        if (actual_bytes == 0)
-        {
-            m_eMode = MapMode::CopyOnWrite;
-            m_nSize = 0; m_nCount = 0;
             ClearLruState();
-            return true;
-        }
-
-        // 4) é‡æ–°æ˜ å°„ä¸º COW
-        m_hMap = CreateFileMappingA(
-            m_hFile, NULL, PAGE_WRITECOPY,
-            static_cast<DWORD>(static_cast<uint64_t>(actual_bytes) >> 32),
-            static_cast<DWORD>(static_cast<uint64_t>(actual_bytes) & 0xFFFFFFFFULL),
-            NULL);
-        if (!m_hMap)
-        {
-            m_sError = "CreateFileMapping(PAGE_WRITECOPY) failed: " +
-                std::to_string(GetLastError());
-            ResetHandles();
-            m_nSize = 0; m_nCount = 0;
             return false;
         }
-        void* p = MapViewOfFile(m_hMap, FILE_MAP_COPY, 0, 0, 0);
-        if (!p)
-        {
-            m_sError = "MapViewOfFile(FILE_MAP_COPY) failed: " +
-                std::to_string(GetLastError());
-            ResetHandles();
-            m_nSize = 0; m_nCount = 0;
-            return false;
-        }
-        m_pBase = p;
-#else
-        if (m_pBase) { munmap(m_pBase, m_nSize); m_pBase = nullptr; }
-
-        if (ftruncate(m_nFd, static_cast<off_t>(actual_bytes)) != 0)
-        {
-            m_sError = std::string("ftruncate failed: ") + std::strerror(errno);
-            ResetHandles();
-            m_nSize = 0; m_nCount = 0;
-            return false;
-        }
-
-        if (actual_bytes == 0)
-        {
-            m_eMode = MapMode::CopyOnWrite;
-            m_nSize = 0; m_nCount = 0;
-            ClearLruState();
-            return true;
-        }
-
-        void* p = mmap(nullptr, actual_bytes, PROT_READ | PROT_WRITE,
-            MAP_PRIVATE, m_nFd, 0);
-        if (p == MAP_FAILED)
-        {
-            m_sError = std::string("mmap(MAP_PRIVATE) failed: ") +
-                std::strerror(errno);
-            ResetHandles();
-            m_nSize = 0; m_nCount = 0;
-            return false;
-        }
-        m_pBase = p;
-#endif
-
         m_eMode = MapMode::CopyOnWrite;
-        m_nSize = actual_bytes;
         m_nCount = actual_count;
         ClearLruState();
         return true;
-        }
+    }
 
-    /// @brief å…³é—­æ˜ å°„å¹¶é‡Šæ”¾æ‰€æœ‰å¥æŸ„å’Œ LRU çŠ¶æ€ã€‚ä¸ä¸»åŠ¨ Flushï¼ˆCOW ä¿®æ”¹ä¸¢å¼ƒï¼›DirectWrite ä¾èµ– OS å¼‚æ­¥å†™å›ï¼‰ã€‚
+    /// @brief ¹Ø±ÕÓ³Éä²¢ÊÍ·ÅËùÓĞ¾ä±úºÍ LRU ×´Ì¬¡£²»Ö÷¶¯ Flush£¨COW ĞŞ¸Ä¶ªÆú£»DirectWrite ÒÀÀµ OS Òì²½Ğ´»Ø£©¡£
+    // [ĞŞ¸Ä07] ½â³ıÓ³ÉäÊ§°ÜÊ±±£Áô×ÊÔ´¹©ÖØÊÔ£¬²»ÄÜÃ°³äÒÑ¾­ÊÍ·Å¡£
     void Close()
     {
-        if (m_pBase)
-        {
-#ifdef _WIN32
-            UnmapViewOfFile(m_pBase);
-#else
-            munmap(m_pBase, m_nSize);
-#endif
-        }
-        m_pBase = nullptr;
-        m_nSize = 0;
-        m_nCount = 0;
+        if (!ReleaseView()) return;
         ResetHandles();
         ClearLruState();
     }
 
     // --------------------------------------------------------
-    // åŸºæœ¬è®¿é—®
+    // »ù±¾·ÃÎÊ
     // --------------------------------------------------------
 
-    /// @brief æ˜¯å¦å·²æˆåŠŸæ˜ å°„ï¼ˆç©ºæ–‡ä»¶è¿”å› falseï¼‰ã€‚
+    /// @brief ÊÇ·ñÒÑ³É¹¦Ó³Éä£¨¿ÕÎÄ¼ş·µ»Ø false£©¡£
     bool IsOpen() const { return m_pBase != nullptr; }
 
-    /// @brief æ˜ å°„çš„å­—èŠ‚æ•°ã€‚
+    /// @brief Ó³ÉäµÄ×Ö½ÚÊı¡£
     size_t ByteSize() const { return m_nSize; }
 
-    /// @brief æ˜ å°„çš„å…ƒç´ ä¸ªæ•°ï¼ˆByteSize() / sizeof(T)ï¼‰ã€‚
+    /// @brief ÓĞĞ§¼ÇÂ¼Êı£»SetCount() ºó¿ÉĞ¡ÓÚ ByteSize() / sizeof(T)¡£ // [ĞŞ¸Ä04]
     size_t Count() const { return m_nCount; }
 
-    /// @brief æœ€è¿‘ä¸€æ¬¡é”™è¯¯ä¿¡æ¯ã€‚
+    /// @brief ×î½üÒ»´Î´íÎóĞÅÏ¢¡£
     const std::string& Error() const { return m_sError; }
 
-    /// @brief å½“å‰æ˜ å°„æ¨¡å¼ã€‚
+    /// @brief µ±Ç°Ó³ÉäÄ£Ê½¡£
     MapMode Mode() const { return m_eMode; }
 
-    /// @brief é const æ•°æ®æŒ‡é’ˆã€‚COW ä¸‹è°ƒç”¨ä¼šç¦ç”¨ LRU æ·˜æ±°ï¼ˆæ— æ³•è·Ÿè¸ªå†™ï¼‰ï¼Œæ‰€æœ‰é¡µå¸¸é©»ã€‚
+    /// @brief ·Ç const Êı¾İÖ¸Õë¡£COW ÏÂ½ûÓÃÖ÷¶¯ LRU ÌÔÌ­£»²»Ëø¶¨ÎïÀíÄÚ´æ¡£ // [ĞŞ¸Ä10]
     T* Data()
     {
+        if (RejectDirectPointer()) return nullptr;
         if (m_eMode == MapMode::CopyOnWrite)
             MarkAllDirty();
         return static_cast<T*>(m_pBase);
     }
 
-    /// @brief const æ•°æ®æŒ‡é’ˆã€‚ä¸æ”¹å˜ LRU çŠ¶æ€ã€‚
+    /// @brief const Êı¾İÖ¸Õë¡£²»¸ú×ÙÖ¸ÕëÉÏµÄºóĞø·ÃÎÊ£»ĞèÒª LRU Ê±Ê¹ÓÃ const At()/operator[]¡£ // [ĞŞ¸Ä10]
     const T* Data() const
     {
+        if (RejectDirectPointer()) return nullptr;
         return static_cast<const T*>(m_pBase);
     }
 
-    /// @brief é const æŒ‰ç´¢å¼•è®¿é—®ã€‚COW ä¸‹è‡ªåŠ¨ MarkDirty è¯¥é¡µï¼Œè¿”å›å¯å†™æŒ‡é’ˆã€‚
-    /// @return è¶Šç•Œè¿”å› nullptr
+    /// @brief ·Ç const °´Ë÷Òı·ÃÎÊ¡£COW ÏÂ×Ô¶¯±ê¼ÇÕûÌõ¼ÇÂ¼Éæ¼°µÄËùÓĞÒ³£¬·µ»Ø¿ÉĞ´Ö¸Õë¡£
+    /// @return Ô½½ç·µ»Ø nullptr
     T* At(size_t idx)
     {
-        if (idx >= m_nCount) return nullptr;
+        if (RejectDirectPointer()) return nullptr;
+        if (!m_pBase || idx >= m_nCount) return nullptr; // [ĞŞ¸Ä08] ¿ÕÊÓÍ¼±£»¤¡£
         TouchPage(idx, true);
         return &static_cast<T*>(m_pBase)[idx];
     }
 
-    /// @brief const æŒ‰ç´¢å¼•è®¿é—®ã€‚èµ°æ­£å¸¸ LRUï¼Œä¸æ ‡è®° dirtyã€‚
-    /// @return è¶Šç•Œè¿”å› nullptr
+    /// @brief const °´Ë÷Òı·ÃÎÊ¡£×ßÕı³£ LRU£¬²»±ê¼Ç dirty¡£
+    /// @return Ô½½ç·µ»Ø nullptr
     const T* At(size_t idx) const
     {
-        if (idx >= m_nCount) return nullptr;
+        if (RejectDirectPointer()) return nullptr;
+        if (!m_pBase || idx >= m_nCount) return nullptr; // [ĞŞ¸Ä08] ¿ÕÊÓÍ¼±£»¤¡£
         TouchPage(idx, false);
         return &static_cast<const T*>(m_pBase)[idx];
     }
 
-    /// @brief é const ä¸‹æ ‡è®¿é—®ã€‚COW ä¸‹è‡ªåŠ¨ MarkDirty è¯¥é¡µã€‚
-    /// @warning ä¸æ£€æŸ¥è¶Šç•Œï¼Œè°ƒç”¨æ–¹ä¿è¯ idx < Count()
+    /// @brief ·Ç const ÏÂ±ê·ÃÎÊ¡£COW ÏÂ×Ô¶¯±ê¼ÇÕûÌõ¼ÇÂ¼Éæ¼°µÄËùÓĞÒ³¡£
+    /// @warning ²»¼ì²éÔ½½ç£¬µ÷ÓÃ·½±£Ö¤ idx < Count()
     T& operator[](size_t idx)
     {
+        if (RejectDirectPointer()) throw std::logic_error(m_sError);
         TouchPage(idx, true);
         return static_cast<T*>(m_pBase)[idx];
     }
 
-    /// @brief const ä¸‹æ ‡è®¿é—®ã€‚èµ°æ­£å¸¸ LRUï¼Œä¸æ ‡è®° dirtyã€‚
-    /// @warning ä¸æ£€æŸ¥è¶Šç•Œï¼Œè°ƒç”¨æ–¹ä¿è¯ idx < Count()
+    /// @brief const ÏÂ±ê·ÃÎÊ¡£×ßÕı³£ LRU£¬²»±ê¼Ç dirty¡£
+    /// @warning ²»¼ì²éÔ½½ç£¬µ÷ÓÃ·½±£Ö¤ idx < Count()
     const T& operator[](size_t idx) const
     {
+        if (RejectDirectPointer()) throw std::logic_error(m_sError);
         TouchPage(idx, false);
         return static_cast<const T*>(m_pBase)[idx];
     }
 
-    // --------------------------------------------------------
-    // dirty æ ‡è®°ï¼ˆCOW æ¨¡å¼ä¸‹ï¼‰
-    // --------------------------------------------------------
-
-    /// @brief æ˜¾å¼å£°æ˜ idx æ‰€åœ¨é¡µä¼šè¢«ä¿®æ”¹ã€‚è¯¥é¡µç§»å‡º LRUã€å¸¸é©»å†…å­˜ï¼Œä¿®æ”¹æ°¸ä¸ä¸¢å¼ƒã€‚
-    /// @note å¿…é¡»åœ¨å†™ä¹‹å‰è°ƒç”¨ï¼›é const çš„ At()/operator[] ä¼šè‡ªåŠ¨è°ƒç”¨ã€‚
-    void MarkDirty(size_t idx)
+    // [·Ö¿éĞ´»Ø01] ½öÔÚ¹Ø±Õ×´Ì¬ÅäÖÃ£»Ô¤Ëã/¿é´óĞ¡¾ùÎª×Ö½Ú£¬0 Ô¤Ëã¹Ø±Õ´Ë¹¦ÄÜ¡£
+    // ¿é´óĞ¡ÏòÉÏÈ¡Õûµ½ÏµÍ³Ò³£¬Ô¤ËãÏòÏÂÈ¡Õûµ½Õû¿é£»ÖÁÉÙÈİÄÉÒ»Ìõ¿ç¿é¼ÇÂ¼¡£
+    // ÆôÓÃºó DirectWrite ±ØĞëÓÃ Read/Write£¬²»ÔÙÔÊĞí·µ»ØÓ³ÉäÖ¸Õë»òÒıÓÃ¡£
+    // Linux ÌÔÌ­Ê±ÊÍ·ÅÓ³ÉäÒ³£»Windows Ö»·Ö¿éĞ´»Ø£¬Êµ¼Ê¹¤×÷¼¯ÓÉÏµÍ³¹ÜÀí¡£
+    // write_batch_bytes=0 ±£³ÖÖğ¿éĞ´»Ø£»·ÇÁã±ØĞëÎª¿é´óĞ¡µÄÕûÊı±¶ÇÒ²»³¬¹ı»º´æÔ¤Ëã¡£
+    // Í¬Ò»Ğ´»ØÇø¼äÄÚÒÑ»º´æµÄÔà¿éÒ»ÆğÍ¬²½£¬²»·ÖÅä¶îÍâÊı¾İ»º´æ£¬²»¸Ä±äÌÔÌ­Ç°Í¬²½µÄ±£Ö¤¡£
+    bool SetDirectCache(size_t max_bytes, size_t block_bytes, size_t write_batch_bytes = 0)
     {
-        if (m_eMode != MapMode::CopyOnWrite || !m_pBase || idx >= m_nCount)
-            return;
-        size_t page_idx = (idx * sizeof(T)) / m_nPageSize;
-        std::lock_guard<std::mutex> lk(m_mtxLru);
-        MarkDirtyLocked(page_idx);
+        if (HasFileHandle() || m_pBase)
+        {
+            m_sError = "SetDirectCache: configure before opening the file";
+            return false;
+        }
+        if (!max_bytes)
+        {
+            m_nDirectCapacity = 0;
+            m_nDirectBlockSize = 0;
+            m_nDirectWriteBatch = 0;
+            return true;
+        }
+        if (!block_bytes || block_bytes > (std::numeric_limits<size_t>::max)() - (m_nPageSize - 1))
+        {
+            m_sError = "SetDirectCache: invalid block size";
+            return false;
+        }
+        const size_t block = ((block_bytes + m_nPageSize - 1) / m_nPageSize) * m_nPageSize; // Ò³¶ÔÆëºóµÄ¿é´óĞ¡¡£
+        const size_t slots = max_bytes / block; // Ô¤Ëã¿ÉÈİÄÉµÄÕû¿éÊı¡£
+        const size_t span = 1 + (sizeof(T) - 1) / block + ((sizeof(T) - 1) % block != 0); // ×î»µÆğµãÏÂ¼ÇÂ¼¸²¸ÇµÄ¿éÊı¡£
+        if (slots < span)
+        {
+            m_sError = "SetDirectCache: budget cannot hold one record across block boundaries";
+            return false;
+        }
+        const size_t batch = write_batch_bytes ? write_batch_bytes : block; // ±¾´Î²ÉÓÃµÄÍ¬²½Çø¼ä´óĞ¡¡£
+        if (batch < block || batch % block != 0 || batch > slots * block)
+        {
+            m_sError = "SetDirectCache: write batch must be whole blocks within cache budget";
+            return false;
+        }
+        m_nDirectBlockSize = block;
+        m_nDirectCapacity = slots;
+        m_nDirectWriteBatch = batch;
+        m_sError.clear();
+        return true;
     }
 
-    /// @brief æ‰¹é‡æ ‡è®° [begin, end) è¦†ç›–çš„æ‰€æœ‰é¡µä¸º dirtyã€‚
+    // [·Ö¿éĞ´»Ø02] ½«ÍêÕû¼ÇÂ¼¸´ÖÆµ½µ÷ÓÃ·½£»»º´æÌÔÌ­²»»áÊ¹·µ»ØÖµÊ§Ğ§¡£
+    // T ±ØĞëÊÇ POD ÎÄ¼ş¼ÇÂ¼£¨is_pod ¼æÈİ GCC 4.8.5£©£»value ²»µÃ±ğÃûÖ¸Ïò±¾Ó³Éä¡£
+    bool Read(size_t idx, T& value) const
+    {
+        static_assert(std::is_pod<T>::value, "controlled mapping requires POD file records");
+        if (!m_pBase || idx >= m_nCount)
+        {
+            m_sError = "Read: record index out of range";
+            return false;
+        }
+        if (DirectCacheEnabled())
+        {
+            std::lock_guard<std::mutex> lock(m_mtxLru); // ±£»¤×¼±¸¡¢¸´ÖÆºÍ»º´æÔªÊı¾İ¡£
+            if (!PrepareDirectLocked(idx, false)) return false;
+            std::memcpy(&value, static_cast<const char*>(m_pBase) + idx * sizeof(T), sizeof(T));
+        }
+        else
+        {
+            TouchPage(idx, false);
+            std::memcpy(&value, static_cast<const char*>(m_pBase) + idx * sizeof(T), sizeof(T));
+        }
+        return true;
+    }
+
+    // [·Ö¿éĞ´»Ø02] ÏÈ×¼±¸È«²¿¿ç¿é·¶Î§£¬ÔÙ¸´ÖÆ¼ÇÂ¼£»Ğ´»ØÊ§°Üºó¾Ü¾ø¼ÌĞøĞ´Èë»ò³É¹¦Ìá½»¡£
+    // value ±ØĞëÎ»ÓÚÓ³ÉäÖ®Íâ£»·µ»Ø false Ê±Í¨¹ı Error() È¡µÃÔ­Òò²¢ÖÕÖ¹±¾´ÎÉú³É¡£
+    bool Write(size_t idx, const T& value)
+    {
+        static_assert(std::is_pod<T>::value, "controlled mapping requires POD file records");
+        if (!m_pBase || idx >= m_nCount)
+        {
+            m_sError = "Write: record index out of range";
+            return false;
+        }
+        if (DirectCacheEnabled())
+        {
+            std::lock_guard<std::mutex> lock(m_mtxLru); // Íê³É¸´ÖÆÇ°²»ÌÔÌ­±¾¼ÇÂ¼Éæ¼°µÄ¿é¡£
+            if (!PrepareDirectLocked(idx, true)) return false;
+            std::memcpy(static_cast<char*>(m_pBase) + idx * sizeof(T), &value, sizeof(T));
+        }
+        else
+        {
+            TouchPage(idx, true); // COW ÈÔÖ»±ê¼ÇË½ÓĞ dirty Ò³£¬¾ø²»ÂäÅÌ¡£
+            std::memcpy(static_cast<char*>(m_pBase) + idx * sizeof(T), &value, sizeof(T));
+        }
+        return true;
+    }
+
+    // [·Ö¿éĞ´»Ø03] ½×¶Î½áÊøÊ±Ğ´»Ø²¢ÌÔÌ­È«²¿ÊÜ¿Ø¿é£¬²»É¨ÃèÎ´·ÃÎÊµÄÔ¤·ÖÅäÎÄ¼şÇøÓò¡£
+    // Õâ²»ÊÇ×îÖÕ³Ö¾Ã»¯Ìá½»£»×îÖÕÈÔ±ØĞë¼ì²é Flush/CloseDirect/SwitchToCow µÄ·µ»ØÖµ¡£
+    bool TrimDirect()
+    {
+        if (m_eMode != MapMode::DirectWrite || !HasFileHandle())
+        {
+            m_sError = "TrimDirect: no open DirectWrite file";
+            return false;
+        }
+        if (!DirectCacheEnabled()) return true;
+        std::lock_guard<std::mutex> lock(m_mtxLru); // ÌÔÌ­ÆÚ¼ä²»ÔÊĞí²¢·¢·ÃÎÊ»º´æ¡£
+        if (!CheckDirectErrorLocked()) return false;
+        while (!m_listDirect.empty())
+            if (!EvictDirectLocked(m_listDirect.back())) return false;
+        return true;
+    }
+
+    // ·µ»ØÉúĞ§µÄÕû¿éÔ¤Ëã£¨×Ö½Ú£©£»²»ÊÇ½ø³Ì RSS£¬Ò²²»°üº¬ COW »òÏµÍ³ÎÄ¼ş»º´æ¡£
+    size_t DirectCacheCapacity() const { return m_nDirectCapacity * m_nDirectBlockSize; }
+    // ·µ»ØÏµÍ³Í¬²½Çø¼ä´óĞ¡£¬»º´æ¿é´óĞ¡ÓëĞ´»ØÇø¼ä´óĞ¡Ïà»¥¶ÀÁ¢¡£
+    size_t DirectWriteBatchBytes() const { return m_nDirectWriteBatch; }
+    // È¡µÃÒ»ÖÂµÄÀÛ¼ÆÍ³¼Æ¿ìÕÕ£»¹Ø±ÕÖØ¿ª¸´Î»£¬Resize ±£ÁôÀÛ¼ÆÖµ¡£
+    S_FILEMAP_DIRECT_STATS DirectStats() const
+    {
+        std::lock_guard<std::mutex> lock(m_mtxLru); // ¸´ÖÆ¼ÆÊı£¬²»É¨ÃèÎÄ¼ş»ò»º´æ¿é¡£
+        return m_directStats;
+    }
+    // ·µ»Øµ±Ç°¸ú×Ù¿éµÄÔ¤Ëã×Ö½Ú£»Ä©¿é°´Õû¿é¼Æ·Ñ£¬Òò¶øÊÇËù¸ú×ÙÓ³ÉäÒ³µÄÉÏ½ç¡£
+    size_t DirectCachedBytes() const
+    {
+        std::lock_guard<std::mutex> lock(m_mtxLru);
+        return m_mapDirect.size() * m_nDirectBlockSize;
+    }
+    // ·µ»Ø±¾´Î´ò¿ªÒÔÀ´ÊÜ¿Ø»º´æµÄ×î´óÔ¤Ëã×Ö½Ú£»ÖØ¿ªÎÄ¼şÇåÁã¡£
+    size_t DirectPeakCachedBytes() const
+    {
+        std::lock_guard<std::mutex> lock(m_mtxLru);
+        return m_nDirectPeakBytes;
+    }
+    // ·µ»Øµ±Ç°ÉĞÎ´³É¹¦Ğ´»ØµÄ¿éÊı£»²»»ìÈë COW dirty Ò³¡£
+    size_t DirectDirtyBlocks() const
+    {
+        std::lock_guard<std::mutex> lock(m_mtxLru);
+        size_t count = 0; // µ±Ç°Ôà¿é¼ÆÊı¡£
+        for (const auto& entry : m_mapDirect) if (entry.second.bDirty) ++count;
+        return count;
+    }
+    // ·µ»Ø±¾´Î´ò¿ªÒÔÀ´³É¹¦Ö´ĞĞ·Ö¿éĞ´»ØµÄ´ÎÊı¡£
+    uint64_t DirectFlushCount() const
+    {
+        std::lock_guard<std::mutex> lock(m_mtxLru);
+        return m_directStats.nFlushCount;
+    }
+
+    // --------------------------------------------------------
+    // dirty ±ê¼Ç£¨COW Ä£Ê½ÏÂ£©
+    // --------------------------------------------------------
+
+    /// @brief ÏÔÊ½ÉùÃ÷ idx ¶ÔÓ¦¼ÇÂ¼»á±»ĞŞ¸Ä£¬ËùÓĞÉæ¼°Ò³ÒÆ³ö LRU£¬²»Ö÷¶¯¶ªÆúĞŞ¸Ä¡£
+    /// @note ±ØĞëÔÚĞ´Ö®Ç°µ÷ÓÃ£»·Ç const µÄ At()/operator[] »á×Ô¶¯µ÷ÓÃ¡£
+    // [ĞŞ¸Ä05] ÏÔÊ½±ê¼ÇÕûÌõ¼ÇÂ¼Éæ¼°µÄËùÓĞÒ³£¬²»ÄÜÖ»±ê¼ÇÆğÊ¼Ò³¡£
+    void MarkDirty(size_t idx)
+    {
+        if (idx >= m_nCount) return;
+        MarkDirtyRange(idx, idx + 1);
+    }
+
+    /// @brief ÅúÁ¿±ê¼Ç [begin, end) ¸²¸ÇµÄËùÓĞÒ³Îª dirty¡£
     void MarkDirtyRange(size_t begin, size_t end)
     {
         if (m_eMode != MapMode::CopyOnWrite || !m_pBase) return;
@@ -6309,7 +6359,8 @@ public:
         if (begin >= end) return;
 
         size_t p0 = (begin * sizeof(T)) / m_nPageSize;
-        size_t p1 = ((end - 1) * sizeof(T)) / m_nPageSize;
+        // [ĞŞ¸Ä05] end Îª¿ªÇø¼ä±ß½ç£¬±ØĞë°üº¬×îºóÒ»Ìõ¼ÇÂ¼µÄÄ©×Ö½Ú¡£
+        size_t p1 = (end * sizeof(T) - 1) / m_nPageSize;
 
         std::lock_guard<std::mutex> lk(m_mtxLru);
         for (size_t p = p0; p <= p1; ++p)
@@ -6317,90 +6368,93 @@ public:
     }
 
     // --------------------------------------------------------
-    // reloadï¼šç¡®ä¿ idx æ‰€åœ¨é¡µå½“å‰åœ¨å†…å­˜ä¸­
+    // reload£ºÈ·±£ idx ËùÔÚÒ³µ±Ç°ÔÚÄÚ´æÖĞ
     // --------------------------------------------------------
 
-    /// @brief ç¡®ä¿ idx æ‰€åœ¨é¡µå½“å‰åœ¨å†…å­˜ã€‚
-    ///        dirty é¡µï¼šä¿®æ”¹ä¿ç•™ï¼Œno-opã€‚
-    ///        clean é¡µåœ¨ LRUï¼šç§»åˆ° LRU å¤´éƒ¨ã€‚
-    ///        clean é¡µä¸åœ¨ LRUï¼šåŠ å…¥ LRUï¼Œæ·˜æ±°æœ€æ—§é¡µï¼Œä»æ–‡ä»¶é¢„è¯»åŠ è½½ã€‚
-    /// @return è¶Šç•Œæˆ–æ¨¡å¼ä¸å¯¹è¿”å› false
+    /// @brief ÇëÇóÔØÈë idx ¶ÔÓ¦¼ÇÂ¼Éæ¼°µÄÒ³£¬²»Ìá¹©ÎïÀíËøÒ³±£Ö¤¡£
+    ///        dirty Ò³£ºĞŞ¸Ä±£Áô£¬no-op¡£
+    ///        clean Ò³ÔÚ LRU£ºÒÆµ½ LRU Í·²¿¡£
+    ///        clean Ò³²»ÔÚ LRU£º¼ÓÈë LRU£¬ÌÔÌ­×î¾ÉÒ³£¬´ÓÎÄ¼şÔ¤¶Á¼ÓÔØ¡£
+    /// @return Ô½½ç»òÄ£Ê½²»¶Ô·µ»Ø false
+    // [ĞŞ¸Ä06] Ò»Ìõ¼ÇÂ¼¿ÉÄÜ¿çÒ³£¬Ö±½Ó°´Ò³ºÅÇëÇóÔØÈë£¬²»·´Ëã¼ÇÂ¼Ë÷Òı¡£
     bool Reload(size_t idx)
     {
         if (!m_pBase || idx >= m_nCount || m_eMode != MapMode::CopyOnWrite)
             return false;
-
-        size_t page_idx = (idx * sizeof(T)) / m_nPageSize;
-
-        bool need_load = false;
-        {
-            std::lock_guard<std::mutex> lk(m_mtxLru);
-
-            if (m_bAllDirty) return true;                     // æ·˜æ±°å·²ç¦ç”¨
-            if (m_setDirty.count(page_idx)) return true;      // dirty é¡µå¸¸é©»
-
-            auto it = m_mapLru.find(page_idx);
-            if (it != m_mapLru.end())
-            {
-                m_listLru.splice(m_listLru.begin(), m_listLru, it->second);
-                return true;
-            }
-
-            if (m_bLruEnabled.load(std::memory_order_relaxed))
-            {
-                m_listLru.push_front(page_idx);
-                m_mapLru[page_idx] = m_listLru.begin();
-                while (m_mapLru.size() > m_nLruCapacity)
-                    EvictOldestLocked();
-            }
-            need_load = true;
-        }
-
-        if (need_load) PreloadPage(page_idx);
+        const size_t p0 = (idx * sizeof(T)) / m_nPageSize;
+        const size_t p1 = ((idx + 1) * sizeof(T) - 1) / m_nPageSize;
+        for (size_t p = p0; p <= p1; ++p)
+            if (!ReloadPage(p)) return false;
         return true;
-        }
+    }
 
-    /// @brief æ‰¹é‡ Reload [begin, end)ã€‚
+    /// @brief ÅúÁ¿ Reload [begin, end)¡£
+    // [ĞŞ¸Ä06] Ò³´óĞ¡²»ÄÜÕû³ı sizeof(T) Ê±£¬per_page µÄ¾É»»Ëã»áÖ¸Ïò´íÎóÒ³¡£
     void ReloadRange(size_t begin, size_t end)
     {
         if (!m_pBase || m_eMode != MapMode::CopyOnWrite) return;
         if (begin >= m_nCount) return;
         if (end > m_nCount) end = m_nCount;
         if (begin >= end) return;
-
-        size_t per_page = m_nPageSize / sizeof(T);
-        if (per_page == 0) per_page = 1;
-
-        size_t p0 = (begin * sizeof(T)) / m_nPageSize;
-        size_t p1 = ((end - 1) * sizeof(T)) / m_nPageSize;
+        const size_t p0 = (begin * sizeof(T)) / m_nPageSize;
+        const size_t p1 = (end * sizeof(T) - 1) / m_nPageSize;
         for (size_t p = p0; p <= p1; ++p)
-            Reload(p * per_page);
+            if (!ReloadPage(p)) return;
     }
 
     // --------------------------------------------------------
-    // åˆ·ç›˜ï¼ˆä»… DirectWrite æœ‰æ•ˆï¼‰
+    // Ë¢ÅÌ£¨½ö DirectWrite ÓĞĞ§£©
     // --------------------------------------------------------
 
-    /// @brief å°† DirectWrite æ¨¡å¼çš„ä¿®æ”¹åŒæ­¥åˆ°ç£ç›˜ã€‚COW æ¨¡å¼ä¸‹ä¸º no-opã€‚
-    void Flush()
+    /// @brief ½« DirectWrite Ä£Ê½µÄĞŞ¸ÄÍ¬²½µ½´ÅÅÌ¡£COW Ä£Ê½ÏÂÎª no-op¡£
+    // [ĞŞ¸Ä02] void ¸ÄÎª bool£»Ô­ÏÈºöÂÔ·µ»ØÖµµÄµ÷ÓÃ·½Ê½ÈÔÈ»¿ÉÒÔ±àÒë¡£
+    bool Flush()
     {
-        if (!m_pBase || m_eMode != MapMode::DirectWrite) return;
+        m_sError.clear();
+        if (m_eMode == MapMode::CopyOnWrite) return true; // ²»Ğ´»Ø COW ĞŞ¸Ä¡£
+        if (!HasFileHandle())
+        {
+            m_sError = "Flush: no open DirectWrite file";
+            return false;
+        }
+        if (DirectCacheEnabled())
+        {
+            std::lock_guard<std::mutex> lock(m_mtxLru); // Ö»Ë¢Êµ¼Ê·ÃÎÊ¹ıµÄ dirty ¿é¡£
+            if (!CheckDirectErrorLocked()) return false;
+            for (auto& entry : m_mapDirect)
+                if (!FlushDirectBlockLocked(entry.first, entry.second)) return false;
+            if (!SyncFile()) return FailDirectLocked(); // ×îÖÕÌá½»ÈÔ¼ì²éÎÄ¼şÍ¬²½´íÎó¡£
+            return true;
+        }
+        if (m_pBase)
+        {
 #ifdef _WIN32
-        FlushViewOfFile(m_pBase, m_nSize);
-        if (m_hFile != INVALID_HANDLE_VALUE)
-            FlushFileBuffers(m_hFile);
+            if (!FlushViewOfFile(m_pBase, m_nSize))
+            {
+                SetSystemError("FlushViewOfFile");
+                return false;
+            }
 #else
-        msync(m_pBase, m_nSize, MS_SYNC);
+            int rc;
+            do { rc = msync(m_pBase, m_nSize, MS_SYNC); } while (rc != 0 && errno == EINTR);
+            if (rc != 0)
+            {
+                SetSystemError("msync");
+                return false;
+            }
 #endif
+        }
+        return SyncFile();
     }
 
     // --------------------------------------------------------
-    // é¢„å– / ç¼“å­˜å»ºè®®
+    // Ô¤È¡ / »º´æ½¨Òé
     // --------------------------------------------------------
 
-    /// @brief é¢„å– idx æ‰€åœ¨é¡µåˆ°å†…å­˜ï¼ˆåªè¯»æç¤ºï¼Œèµ° clean è·¯å¾„ï¼‰ã€‚
+    /// @brief Ô¤È¡ idx ËùÔÚÒ³µ½ÄÚ´æ£¨Ö»¶ÁÌáÊ¾£¬×ß clean Â·¾¶£©¡£
     void Prefetch(size_t idx) const
     {
+        if (RejectDirectPointer()) return; // ÊÜ¿ØÄ£Ê½½ûÖ¹Ô¤ËãÍâÔ¤È¡¡£
         if (idx >= m_nCount || !m_pBase) return;
         TouchPage(idx, false);
         const void* addr = static_cast<const char*>(m_pBase) + idx * sizeof(T);
@@ -6415,7 +6469,7 @@ public:
 #endif
     }
 
-    /// @brief å»ºè®®å†…æ ¸æŒ‰éšæœºè®¿é—®æ¨¡å¼å¤„ç†ï¼ˆLinux onlyï¼‰ã€‚
+    /// @brief ½¨ÒéÄÚºË°´Ëæ»ú·ÃÎÊÄ£Ê½´¦Àí£¨Linux only£©¡£
     void AdviseRandom()
     {
 #ifdef __linux__
@@ -6423,7 +6477,7 @@ public:
 #endif
     }
 
-    /// @brief å»ºè®®å†…æ ¸ä½¿ç”¨å¤§é¡µï¼ˆLinux onlyï¼‰ã€‚
+    /// @brief ½¨ÒéÄÚºËÊ¹ÓÃ´óÒ³£¨Linux only£©¡£
     void AdviseHugePage()
     {
 #ifdef __linux__
@@ -6432,10 +6486,10 @@ public:
     }
 
     // --------------------------------------------------------
-    // LRU æ¥å£
+    // LRU ½Ó¿Ú
     // --------------------------------------------------------
 
-    /// @brief è®¾ç½® LRU å®¹é‡ï¼ˆåªé™åˆ¶ clean é¡µï¼›dirty é¡µå¸¸é©»ä¸å—é™åˆ¶ï¼‰ã€‚0 è¡¨ç¤ºç¦ç”¨ LRUã€‚
+    /// @brief ÉèÖÃ LRU ÈİÁ¿£¨Ö»ÏŞÖÆ clean Ò³£»dirty Ò³²»Ö÷¶¯ÌÔÌ­²»ÊÜÏŞÖÆ£©¡£0 ±íÊ¾½ûÓÃ LRU¡£
     void SetLruCapacity(size_t max_pages)
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
@@ -6445,48 +6499,222 @@ public:
         {
             m_listLru.clear();
             m_mapLru.clear();
-    }
+        }
         else
         {
+            // [ĞŞ¸Ä09] »ØÊÕÊ§°ÜÊ±ÍË³ö£¬ÏêÏ¸´íÎó¿ÉÍ¨¹ı Error() »ñÈ¡¡£
             while (m_mapLru.size() > m_nLruCapacity)
-                EvictOldestLocked();
+                if (!EvictOldestLocked()) break;
         }
     }
 
-    /// @brief è¿”å›å½“å‰ LRU å®¹é‡ã€‚
+    /// @brief ·µ»Øµ±Ç° LRU ÈİÁ¿¡£
     size_t LruCapacity() const
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
         return m_nLruCapacity;
     }
 
-    /// @brief è¿”å›å½“å‰ LRU ä¸­ç¼“å­˜çš„ clean é¡µæ•°é‡ã€‚
+    /// @brief ·µ»Øµ±Ç° LRU ÖĞ»º´æµÄ clean Ò³ÊıÁ¿¡£
     size_t LruCachedPages() const
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
         return m_mapLru.size();
     }
 
-    /// @brief è¿”å›å½“å‰è¢«æ ‡è®° dirty çš„é¡µæ•°é‡ã€‚
+    /// @brief ·µ»Øµ±Ç°±»±ê¼Ç dirty µÄÒ³ÊıÁ¿¡£
     size_t LruDirtyPages() const
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
         return m_setDirty.size();
     }
 
-    /// @brief æ˜¯å¦å› è°ƒç”¨ Data() è€Œç¦ç”¨äº† LRU æ·˜æ±°ã€‚
+    /// @brief ÊÇ·ñÒòµ÷ÓÃ Data() ¶ø½ûÓÃÁË LRU ÌÔÌ­¡£
     bool LruEvictionDisabled() const
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
         return m_bAllDirty;
     }
 
+	size_t GetPageSize()
+	{
+		return m_nPageSize;
+	}
+
 private:
     // --------------------------------------------------------
-    // å†…éƒ¨å·¥å…·
+    // ÄÚ²¿¹¤¾ß
     // --------------------------------------------------------
 
-    /// @brief åˆå§‹åŒ–å¥æŸ„å’Œæ‰€æœ‰æˆå‘˜ä¸ºé»˜è®¤å€¼ã€‚
+    /// @brief ³õÊ¼»¯¾ä±úºÍËùÓĞ³ÉÔ±ÎªÄ¬ÈÏÖµ¡£
+    // [·Ö¿éĞ´»Ø04] DirectWrite ¶ÀÁ¢µÄ¿é×´Ì¬£»²»Óë COW dirty ¼¯ºÏ¹²ÓÃ¡£
+    struct S_DIRECT_BLOCK
+    {
+        bool bDirty; // ×ÔÉÏ´Î³É¹¦Ğ´»ØºóÊÇ·ñĞ´¹ı´Ë¿é¡£
+        std::list<size_t>::iterator position; // ¶ÔÓ¦ LRU Á´±íÎ»ÖÃ¡£
+    };
+
+    // ÅĞ¶Ï±¾´ÎÎÄ¼şÊÇ·ñÊ¹ÓÃÊÜ¿Ø DirectWrite ·ÃÎÊ¡£
+    bool DirectCacheEnabled() const
+    {
+        return m_eMode == MapMode::DirectWrite && m_nDirectCapacity != 0;
+    }
+    // ×èÖ¹ÊÜ¿ØÄ£Ê½ÈÆ¹ı¶ÁĞ´¸ú×Ù£»½öÓ°ÏìÖ÷¶¯ÆôÓÃĞÂ»º´æµÄµ÷ÓÃ·½¡£
+    bool RejectDirectPointer() const
+    {
+        if (!DirectCacheEnabled()) return false;
+        m_sError = "DirectWrite cache requires Read/Write; mapped pointers are disabled";
+        return true;
+    }
+    // Ğ´»Ø/ÊÍ·Å´íÎóÊÇ±¾´ÎÉú³ÉµÄÖÕÖ¹´íÎó£¬Ö±ÖÁ Close ºóÖØĞÂ´ò¿ª²Å¸´Î»¡£
+    bool CheckDirectErrorLocked() const
+    {
+        if (m_sDirectError.empty()) return true;
+        m_sError = m_sDirectError;
+        return false;
+    }
+    // ±£´æÊ×´Îµ×²ã´íÎó£¬±ÜÃâºóĞøµ÷ÓÃÇå¿Õ Error ºó½«Ê§°ÜÉú³ÉÎó±¨Îª³É¹¦¡£
+    bool FailDirectLocked() const
+    {
+        if (m_sDirectError.empty()) m_sDirectError = m_sError;
+        return false;
+    }
+    // ½öÇå³ı DirectWrite ÔËĞĞ×´Ì¬£»ÅäÖÃ¿ç Close/Open ±£Áô¡£µ÷ÓÃ·½³ÖÓĞÔªÊı¾İËø¡£
+    void ClearDirectLocked(bool reset_statistics = true)
+    {
+        m_listDirect.clear();
+        m_mapDirect.clear();
+        m_pDirectLast = NULL;
+        m_nDirectLast = 0;
+        if (reset_statistics) // Resize ÖØ½¨ÊÓÍ¼Ê±±£Áô±¾´Î´ò¿ªÒÔÀ´µÄÀÛ¼ÆÍ³¼Æ¡£
+        {
+            m_nDirectPeakBytes = 0;
+            m_directStats = S_FILEMAP_DIRECT_STATS(); // ËùÓĞÀÛ¼Æ¼ÆÊıÇåÁã¡£
+        }
+        m_sDirectError.clear();
+    }
+    // [ÅúÁ¿Ğ´»Ø02] ÌÔÌ­Ôà¿éÊ±Í¬²½ÆäËùÔÚµÄ½Ï´óÎÄ¼şÇø¼ä£¬ºÏ²¢ÏàÁÚĞ¡¿éµÄµÈ´ı¡£
+    // Çø¼ä²»³¬¹ıÕæÊµÓ³ÉäÄ©Î²£»Í¬²½³É¹¦Ç°²»Çå³ıÈÎºÎ¿éµÄ dirty ±ê¼Ç¡£
+    bool FlushDirectBlockLocked(size_t block, S_DIRECT_BLOCK& state) const
+    {
+        if (!state.bDirty) return true;
+        const size_t offset = (block * m_nDirectBlockSize / m_nDirectWriteBatch) * m_nDirectWriteBatch; // ÅúÇø¼äÆğµã£¬ÈÔÎªÒ³¶ÔÆë¡£
+        const size_t length = (std::min)(m_nDirectWriteBatch, m_nSize - offset); // Ä©Çø¼äÖ»Í¬²½ÕæÊµÎÄ¼ş·¶Î§¡£
+        void* address = static_cast<char*>(m_pBase) + offset; // ½öÌá½»µØÖ··¶Î§£¬²»¶ÁÈ¡»ò¸´ÖÆÎ´·ÃÎÊÒ³¡£
+        const auto begin = std::chrono::steady_clock::now(); // µ¥´Îµ×²ãÍ¬²½¿ªÊ¼Ê±¼ä¡£
+        bool ok = true; // ±£´æÏµÍ³µ÷ÓÃ½á¹û£»¼ÆÊ±²»ÄÜ¸²¸ÇÏµÍ³´íÎó¡£
+#ifdef _WIN32
+        if (!FlushViewOfFile(address, length))
+        {
+            SetSystemError("DirectWrite FlushViewOfFile");
+            ok = false;
+        }
+#else
+        int rc; // EINTR ¿ÉÖØÊÔ£¬ÆäËûÍ¬²½´íÎóÖÕÖ¹±¾´ÎÉú³É¡£
+        do { rc = msync(address, length, MS_SYNC); } while (rc != 0 && errno == EINTR);
+        if (rc != 0)
+        {
+            SetSystemError("DirectWrite msync");
+            ok = false;
+        }
+#endif
+        m_directStats.nFlushUs += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - begin).count());
+        if (!ok) return FailDirectLocked();
+        const size_t first = offset / m_nDirectBlockSize; // ³É¹¦Í¬²½Çø¼äµÄÊ×¿é±àºÅ¡£
+        const size_t last = (offset + length - 1) / m_nDirectBlockSize; // º¬Ä©Î²²»×ãÕû¿éµÄ±àºÅ¡£
+        for (size_t current = first; current <= last; ++current) // Ö»Çå³ı±¾´ÎÍ¬²½·¶Î§ÖĞµÄÒÑ¸ú×Ù¿é¡£
+        {
+            auto entry = m_mapDirect.find(current); // Î´¸ú×ÙµÄ¿é²»´´½¨ÔªÊı¾İ£¬Ò²²»Ô¤È¡¡£
+            if (entry != m_mapDirect.end()) entry->second.bDirty = false;
+        }
+        ++m_directStats.nFlushCount;
+        m_directStats.nFlushRangeBytes += length;
+        return true;
+    }
+    // ÏÈÍ¬²½ dirty£¬ÔÙÊÍ·Å Linux Ó³ÉäÒ³£»Ö»ÔÚÈ«²¿³É¹¦ºóÉ¾³ı¸ú×Ù¼ÇÂ¼¡£
+    bool EvictDirectLocked(size_t block) const
+    {
+        auto entry = m_mapDirect.find(block); // Á´±íÓë¹şÏ£±í±ØĞë°üº¬Í¬Ò»×é¿é¡£
+        if (!FlushDirectBlockLocked(block, entry->second)) return false;
+#ifdef __linux__
+        const size_t offset = block * m_nDirectBlockSize; // ÏµÍ³Ò³¶ÔÆëµÄ¿éÆğµã¡£
+        const size_t length = (std::min)(m_nDirectBlockSize, m_nSize - offset); // ÕæÊµÓ³ÉäÇø¼ä¡£
+        const auto begin = std::chrono::steady_clock::now(); // Ö»Í³¼Æ±¾´ÎÊÍ·Åµ÷ÓÃ£¬²»ÖØ¸´¼ÆÈëÍ¬²½ºÄÊ±¡£
+        const int rc = madvise(static_cast<char*>(m_pBase) + offset, length, MADV_DONTNEED); // ÒÑÍ¬²½ºó²ÅÊÍ·Å¡£
+        if (rc != 0) SetSystemError("DirectWrite madvise(MADV_DONTNEED)");
+        m_directStats.nReleaseUs += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - begin).count());
+        if (rc != 0) return FailDirectLocked();
+#endif
+        // Windows ²»Ö÷¶¯²Ã¼ô¹¤×÷¼¯£»´Ë´¦Ö»ÒÆ³ıÂß¼­»º´æ£¬OS ¾ö¶¨Êµ¼ÊÎïÀíÒ³»ØÊÕ¡£
+        if (m_pDirectLast == &entry->second) m_pDirectLast = NULL;
+        m_listDirect.erase(entry->second.position);
+        m_mapDirect.erase(entry);
+        ++m_directStats.nEvictions;
+        return true;
+    }
+    // ÔÚ·ÃÎÊÇ°½«ÍêÕû¼ÇÂ¼¸²¸ÇµÄ¿éÄÉÈëÔ¤Ëã£»ÌÔÌ­Ê±Ìø¹ı±¾´Î¼ÇÂ¼µÄËùÓĞ¿é¡£
+    // Í¬Ò»¿éÁ¬Ğø·ÃÎÊ×ß¿ì½İÂ·¾¶£¬±ÜÃâÃ¿ÌõĞĞÇé¶¼²Ù×÷¹şÏ£±íºÍÁ´±í¡£
+    bool PrepareDirectLocked(size_t idx, bool writing) const
+    {
+        if (!CheckDirectErrorLocked()) return false;
+        const size_t first = (idx * sizeof(T)) / m_nDirectBlockSize; // Ê×¿é±àºÅ¡£
+        const size_t last = ((idx + 1) * sizeof(T) - 1) / m_nDirectBlockSize; // Ä©¿é±àºÅ¡£
+        if (first == last && m_pDirectLast && m_nDirectLast == first)
+        {
+            if (writing) m_pDirectLast->bDirty = true;
+            return true;
+        }
+        for (size_t block = first; block <= last; ++block) // ÒÀ´Î±£»¤¼ÇÂ¼¿çÔ½µÄÃ¿¸ö¿é¡£
+        {
+            auto entry = m_mapDirect.find(block); // µ±Ç°¿éÒÑÓĞµÄÔªÊı¾İ¡£
+            if (entry == m_mapDirect.end())
+            {
+                ++m_directStats.nCacheMisses;
+                while (m_mapDirect.size() >= m_nDirectCapacity)
+                {
+                    auto victim = m_listDirect.rbegin(); // ´Ó×î¾É¿éÖĞÑ°ÕÒ²»ÊôÓÚ±¾¼ÇÂ¼µÄ¿é¡£
+                    while (victim != m_listDirect.rend() && *victim >= first && *victim <= last) ++victim;
+                    if (victim == m_listDirect.rend())
+                    {
+                        m_sError = "DirectWrite cache cannot protect complete record";
+                        return FailDirectLocked();
+                    }
+                    if (!EvictDirectLocked(*victim)) return false;
+                }
+                try
+                {
+                    m_listDirect.push_front(block);
+                    try
+                    {
+                        S_DIRECT_BLOCK state = { false, m_listDirect.begin() }; // Êµ¼Ê¸´ÖÆÇ°Íê³ÉÔªÊı¾İ·ÖÅä¡£
+                        entry = m_mapDirect.emplace(block, state).first;
+                    }
+                    catch (...)
+                    {
+                        m_listDirect.pop_front();
+                        throw;
+                    }
+                }
+                catch (const std::bad_alloc&)
+                {
+                    m_sError = "DirectWrite cache metadata allocation failed";
+                    return FailDirectLocked();
+                }
+                m_nDirectPeakBytes = (std::max)(m_nDirectPeakBytes, m_mapDirect.size() * m_nDirectBlockSize);
+            }
+            else m_listDirect.splice(m_listDirect.begin(), m_listDirect, entry->second.position);
+            // ¿ç¿é¼ÇÂ¼±ØĞëµÈÈ«²¿¿é×¼±¸Íê³ÉºóÔÙ±êÔà£»×¼±¸ºóĞø¿éÊ±¿ÉÄÜÍ¬²½Õû¸öÇø¼ä¡£
+            m_nDirectLast = block;
+            m_pDirectLast = &entry->second;
+        }
+        // [ÅúÁ¿Ğ´»Ø03] ºóĞø¿é×¼±¸ÖĞµÄÅúÁ¿Í¬²½¿ÉÄÜÇåµôÇ°¿é¾É±ê¼Ç£¬Òò´ËÍ³Ò»ÔÚ¸´ÖÆÇ°ÖØĞÂ±êÔà¡£
+        if (writing)
+            for (size_t block = first; block <= last; ++block) m_mapDirect.find(block)->second.bDirty = true;
+        return true;
+    }
+
     void InitHandles()
     {
 #ifdef _WIN32
@@ -6503,9 +6731,13 @@ private:
         m_bAllDirty = false;
         m_nLruCapacity = 0;
         m_bLruEnabled.store(false, std::memory_order_relaxed);
+        m_nDirectBlockSize = 0;
+        m_nDirectCapacity = 0;
+        m_nDirectWriteBatch = 0;
+        ClearDirectLocked();
     }
 
-    /// @brief æŸ¥è¯¢ç³»ç»Ÿé¡µå¤§å°ï¼ˆå­—èŠ‚ï¼‰ã€‚
+    /// @brief ²éÑ¯ÏµÍ³Ò³´óĞ¡£¨×Ö½Ú£©¡£
     static size_t QueryPageSize()
     {
 #ifdef _WIN32
@@ -6517,7 +6749,7 @@ private:
 #endif
     }
 
-    /// @brief å…³é—­å¹¶é‡ç½®æ–‡ä»¶/æ˜ å°„å¥æŸ„ã€‚
+    /// @brief ¹Ø±Õ²¢ÖØÖÃÎÄ¼ş/Ó³Éä¾ä±ú¡£
     void ResetHandles()
     {
 #ifdef _WIN32
@@ -6531,17 +6763,18 @@ private:
 #endif
     }
 
-    /// @brief æ¸…ç©º LRU / dirty ç›¸å…³çŠ¶æ€ã€‚
-    void ClearLruState()
+    /// @brief Çå¿Õ LRU / dirty Ïà¹Ø×´Ì¬¡£
+    void ClearLruState(bool reset_direct_statistics = true)
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
         m_listLru.clear();
         m_mapLru.clear();
         m_setDirty.clear();
         m_bAllDirty = false;
+        ClearDirectLocked(reset_direct_statistics);
     }
 
-    /// @brief ä»æºå¯¹è±¡æ¥ç®¡æ‰€æœ‰èµ„æºï¼Œæºå¯¹è±¡è¢«ç½®ç©ºã€‚ç§»åŠ¨/èµ‹å€¼ç”¨ã€‚
+    /// @brief ´ÓÔ´¶ÔÏó½Ó¹ÜËùÓĞ×ÊÔ´£¬Ô´¶ÔÏó±»ÖÃ¿Õ¡£ÒÆ¶¯/¸³ÖµÓÃ¡£
     void MoveFrom(CFileMapping& o)
     {
         m_pBase = o.m_pBase;
@@ -6556,7 +6789,7 @@ private:
 #else
         m_nFd = o.m_nFd; o.m_nFd = -1;
 #endif
-        // ç§»åŠ¨/èµ‹å€¼ä¸åº”ä¸è®¿é—®å¹¶å‘ï¼Œè¿™é‡Œä¸åŠ é”
+        // ÒÆ¶¯/¸³Öµ²»Ó¦Óë·ÃÎÊ²¢·¢£¬ÕâÀï²»¼ÓËø
         m_nLruCapacity = o.m_nLruCapacity;
         m_listLru = std::move(o.m_listLru);
         m_mapLru = std::move(o.m_mapLru);
@@ -6565,6 +6798,19 @@ private:
         m_bLruEnabled.store(o.m_bLruEnabled.load(std::memory_order_relaxed),
             std::memory_order_relaxed);
 
+        m_nDirectBlockSize = o.m_nDirectBlockSize;
+        m_nDirectCapacity = o.m_nDirectCapacity;
+        m_nDirectWriteBatch = o.m_nDirectWriteBatch;
+        m_listDirect = std::move(o.m_listDirect);
+        m_mapDirect = std::move(o.m_mapDirect);
+        m_pDirectLast = NULL; // ¹şÏ£½ÚµãÒÑÒÆ¶¯£»Ê×´Î·ÃÎÊÖØĞÂ½¨Á¢¿ì½İÖ¸Õë¡£
+        m_nDirectPeakBytes = o.m_nDirectPeakBytes;
+        m_directStats = o.m_directStats;
+        m_sDirectError.swap(o.m_sDirectError);
+        o.ClearDirectLocked();
+        o.m_nDirectBlockSize = 0;
+        o.m_nDirectCapacity = 0;
+        o.m_nDirectWriteBatch = 0;
         o.m_nLruCapacity = 0;
         o.m_bAllDirty = false;
         o.m_bLruEnabled.store(false, std::memory_order_relaxed);
@@ -6574,41 +6820,42 @@ private:
         o.m_eMode = MapMode::DirectWrite;
     }
 
-    /// @brief åœ¨æŒé”çŠ¶æ€ä¸‹æŠŠ page_idx æ ‡è®°ä¸º dirtyï¼ˆç§»å‡º LRUã€åŠ å…¥ dirty é›†åˆï¼‰ã€‚
-    /// @note è°ƒç”¨æ–¹å¿…é¡»æŒæœ‰ m_mtxLruã€‚
+    /// @brief ÔÚ³ÖËø×´Ì¬ÏÂ°Ñ page_idx ±ê¼ÇÎª dirty£¨ÒÆ³ö LRU¡¢¼ÓÈë dirty ¼¯ºÏ£©¡£
+    /// @note µ÷ÓÃ·½±ØĞë³ÖÓĞ m_mtxLru¡£
     void MarkDirtyLocked(size_t page_idx) const
     {
         if (m_bAllDirty) return;
+        // [ĞŞ¸Ä05] ·ÖÅäÊ§°ÜÊ±ÈÔ±£ÁôÔ­ clean ¸ú×Ù£»Êµ¼ÊĞ´ÈëÉĞÎ´¿ªÊ¼¡£
+        m_setDirty.insert(page_idx);
         auto it = m_mapLru.find(page_idx);
         if (it != m_mapLru.end())
         {
             m_listLru.erase(it->second);
             m_mapLru.erase(it);
         }
-        m_setDirty.insert(page_idx);
     }
 
-    /// @brief è®¿é—® idx æ‰€åœ¨é¡µï¼šis_write=true æ—¶è‡ªåŠ¨ MarkDirtyï¼›false æ—¶èµ° LRU åˆ·æ–°/åŠ å…¥ã€‚
+    /// @brief ·ÃÎÊ idx ËùÔÚÒ³£ºis_write=true Ê±×Ô¶¯ MarkDirty£»false Ê±×ß LRU Ë¢ĞÂ/¼ÓÈë¡£
+    // [ĞŞ¸Ä05] const / ·Ç const ·ÃÎÊ½Ó¿Ú±£³Ö²»±ä£¬µ×²ãÍ³Ò»´¦ÀíÕûÌõ¼ÇÂ¼µÄÒ³·¶Î§¡£
     void TouchPage(size_t idx, bool is_write) const
     {
-        if (m_eMode != MapMode::CopyOnWrite) return;
-        if (!m_pBase || idx >= m_nCount) return;
-
-        size_t page_idx = (idx * sizeof(T)) / m_nPageSize;
-
-        if (is_write)
-        {
-            std::lock_guard<std::mutex> lk(m_mtxLru);
-            MarkDirtyLocked(page_idx);
-            return;
-        }
-
-        if (!m_bLruEnabled.load(std::memory_order_relaxed)) return;
-
+        if (m_eMode != MapMode::CopyOnWrite || !m_pBase || idx >= m_nCount) return;
+        if (!is_write && !m_bLruEnabled.load(std::memory_order_relaxed)) return;
+        const size_t p0 = (idx * sizeof(T)) / m_nPageSize;
+        const size_t p1 = ((idx + 1) * sizeof(T) - 1) / m_nPageSize;
         std::lock_guard<std::mutex> lk(m_mtxLru);
         if (m_bAllDirty) return;
-        if (m_setDirty.count(page_idx)) return;
+        for (size_t p = p0; p <= p1; ++p)
+        {
+            if (is_write) MarkDirtyLocked(p);
+            else TouchCleanPageLocked(p);
+        }
+    }
 
+    // [ĞŞ¸Ä05/09] Ö»¹ÜÀí clean Ò³£»dirty Ò³Ê¼ÖÕÌø¹ı¡£µ÷ÓÃ·½ÒÑ¾­³ÖËø¡£
+    void TouchCleanPageLocked(size_t page_idx) const
+    {
+        if (m_bAllDirty || m_setDirty.count(page_idx)) return;
         auto it = m_mapLru.find(page_idx);
         if (it != m_mapLru.end())
         {
@@ -6616,33 +6863,60 @@ private:
             return;
         }
         m_listLru.push_front(page_idx);
-        m_mapLru[page_idx] = m_listLru.begin();
+        try
+        {
+            m_mapLru.emplace(page_idx, m_listLru.begin());
+        }
+        catch (...)
+        {
+            m_listLru.pop_front();
+            throw;
+        }
         while (m_mapLru.size() > m_nLruCapacity)
-            EvictOldestLocked();
+            if (!EvictOldestLocked()) break;
     }
 
-    /// @brief æ·˜æ±° LRU å°¾éƒ¨ï¼ˆæœ€æ—§ï¼‰çš„ clean é¡µã€‚Linux ç”¨ MADV_DONTNEED é‡Šæ”¾ï¼›Windows ä»…ç»Ÿè®¡ç§»é™¤ã€‚
-    /// @note è°ƒç”¨æ–¹å¿…é¡»æŒæœ‰ m_mtxLruã€‚
-    void EvictOldestLocked() const
+    // [ĞŞ¸Ä06] ReloadRange Ö±½ÓÊ¹ÓÃÕæÊµÒ³ºÅ£»²»ÔÙ°ÑÒ³ºÅ½üËÆ×ª»»Îª¼ÇÂ¼Ë÷Òı¡£
+    bool ReloadPage(size_t page_idx)
     {
-        if (m_bAllDirty) return;
-        if (m_listLru.empty()) return;
-        size_t page_idx = m_listLru.back();
+        if (!m_pBase || m_eMode != MapMode::CopyOnWrite ||
+            page_idx > (m_nSize - 1) / m_nPageSize) return false;
+        {
+            std::lock_guard<std::mutex> lk(m_mtxLru);
+            if (m_bAllDirty || m_setDirty.count(page_idx)) return true;
+            if (m_bLruEnabled.load(std::memory_order_relaxed))
+                TouchCleanPageLocked(page_idx);
+        }
+        PreloadPage(page_idx);
+        return true;
+    }
+
+    /// @brief ÌÔÌ­ LRU Î²²¿£¨×î¾É£©µÄ clean Ò³¡£Linux ÓÃ MADV_DONTNEED ÊÍ·Å£»Windows ½öÍ³¼ÆÒÆ³ı¡£
+    /// @note µ÷ÓÃ·½±ØĞë³ÖÓĞ m_mtxLru¡£
+    // [ĞŞ¸Ä09] Linux »ØÊÕÊ§°ÜÊ±±£Áô¸ú×Ù²¢·µ»Ø false£¬±ÜÃâËÀÑ­»·»òĞé±¨ÒÑÌÔÌ­¡£
+    bool EvictOldestLocked() const
+    {
+        if (m_bAllDirty || m_listLru.empty()) return false;
+        const size_t page_idx = m_listLru.back();
+#ifdef __linux__
+        const size_t off = page_idx * m_nPageSize;
+        if (m_pBase && off < m_nSize)
+        {
+            const size_t len = (std::min)(m_nPageSize, m_nSize - off);
+            if (madvise(static_cast<char*>(m_pBase) + off, len, MADV_DONTNEED) != 0)
+            {
+                SetSystemError("LRU madvise(MADV_DONTNEED)");
+                return false;
+        }
+    }
+#endif
         m_listLru.pop_back();
         m_mapLru.erase(page_idx);
-
-        // dirty é¡µä»ä¸è¿›å…¥ LRU åˆ—è¡¨ï¼Œè¿™é‡Œæ·˜æ±°çš„ä¸€å®šæ˜¯ clean é¡µ
-#ifdef __linux__
-        if (!m_pBase) return;
-        size_t off = page_idx * m_nPageSize;
-        if (off >= m_nSize) return;
-        size_t len = std::min(m_nPageSize, m_nSize - off);
-        madvise(static_cast<char*>(m_pBase) + off, len, MADV_DONTNEED);
-#endif
-        // Windowsï¼šæ— ç­‰ä»· APIï¼Œclean æ–‡ä»¶é¡µç”± OS è‡ªç„¶å›æ”¶
+        // Windows °´ÒÑÈ·ÈÏĞèÇó²»ÏŞÖÆÊµ¼ÊÄÚ´æ£¬Ö»¸üĞÂ LRU Í³¼Æ£¬ÓÉ OS »ØÊÕ clean Ò³¡£
+        return true;
     }
 
-    /// @brief ç¦ç”¨ LRU æ·˜æ±°ï¼ˆCOW ä¸‹è°ƒç”¨é const Data() åæ— æ³•è·Ÿè¸ªå†™ï¼Œå®‰å…¨ä¼˜å…ˆï¼‰ã€‚
+    /// @brief ½ûÓÃ LRU ÌÔÌ­£¨COW ÏÂµ÷ÓÃ·Ç const Data() ºóÎŞ·¨¸ú×ÙĞ´£¬°²È«ÓÅÏÈ£©¡£
     void MarkAllDirty() const
     {
         std::lock_guard<std::mutex> lk(m_mtxLru);
@@ -6651,316 +6925,294 @@ private:
         m_mapLru.clear();
     }
 
-    /// @brief é”å¤–è°ƒç”¨ï¼šè§¦å‘ä¸€é¡µä»æ–‡ä»¶åŠ è½½åˆ°å†…å­˜ã€‚
+    /// @brief ËøÍâµ÷ÓÃ£º´¥·¢Ò»Ò³´ÓÎÄ¼ş¼ÓÔØµ½ÄÚ´æ¡£
+    // [ĞŞ¸Ä06] ²»ÒÀÀµ MIN ºê£»Ò»´ÎÖ»¶Á·ÃÎÊ´¥·¢ÔØÈë£¬²»»á²úÉú COW Ğ´Ò³¡£
+    // ÕâÊÇÒ»´ÎÔØÈëÇëÇó£¬²»ÊÇËøÒ³±£Ö¤£¬²Ù×÷ÏµÍ³ÈÔ¿ÉËæºó»»³öÒ³Ãæ¡£
     void PreloadPage(size_t page_idx) const
     {
-        if (!m_pBase) return;
-        size_t off = page_idx * m_nPageSize;
-        if (off >= m_nSize) return;
-        size_t len = MIN(m_nPageSize, m_nSize - off);
-
-#ifdef _WIN32
-        volatile char c = static_cast<char*>(m_pBase)[off];
+        if (!m_pBase || page_idx > (m_nSize - 1) / m_nPageSize) return;
+        const size_t off = page_idx * m_nPageSize;
+        volatile unsigned char c = static_cast<const unsigned char*>(m_pBase)[off];
         (void)c;
-#else
-        madvise(static_cast<char*>(m_pBase) + off, len, MADV_WILLNEED);
-#endif
     }
 
     // --------------------------------------------------------
-    // å¹³å°ç›¸å…³ï¼šæ¨¡å¼1
+    // Æ½Ì¨Ïà¹Ø£ºÄ£Ê½1
     // --------------------------------------------------------
+
+    // [ĞŞ¸Ä07] Æ½Ì¨·ÖÖ§½ö°üÎ§Æ½Ì¨´úÂë£»¹²Ïí¸¨Öúº¯Êı²»ÔÙ²ØÔÚ POSIX ·ÖÖ§ÄÚ²¿¡£
 #ifdef _WIN32
-    /// @brief Windows æ¨¡å¼1ï¼šåˆ›å»º/æ‰“å¼€æ–‡ä»¶åˆ° byte_sizeï¼Œæ˜ å°„ä¸º PAGE_READWRITEã€‚
     bool OpenDirectWindows(const std::string& path, size_t byte_size)
     {
-        m_hFile = CreateFileA(path.c_str(),
-            GENERIC_READ | GENERIC_WRITE,
-            FILE_SHARE_READ, NULL,
-            OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (m_hFile == INVALID_HANDLE_VALUE)
-        {
-            m_sError = "CreateFile failed: " + std::to_string(GetLastError());
-            return false;
-        }
-
-        LARGE_INTEGER sz;
-        if (!GetFileSizeEx(m_hFile, &sz))
-        {
-            m_sError = "GetFileSizeEx failed";
-            ResetHandles();
-            return false;
-        }
-        size_t actual = static_cast<size_t>(sz.QuadPart);
-        size_t target = (byte_size > 0) ? byte_size : actual;
-        if (target != actual)
-        {
-            LARGE_INTEGER ns; ns.QuadPart = static_cast<LONGLONG>(target);
-            if (!SetFilePointerEx(m_hFile, ns, NULL, FILE_BEGIN) ||
-                !SetEndOfFile(m_hFile))
-            {
-                m_sError = "SetEndOfFile failed: " + std::to_string(GetLastError());
-                ResetHandles();
-                return false;
-            }
-        }
-        if (target == 0)
-        {
-            m_nSize = 0; m_nCount = 0; m_pBase = NULL;
-            return true;
-        }
-        if (target % sizeof(T) != 0)
-            m_sError = "warning: file size not multiple of record size";
-
-        m_hMap = CreateFileMappingA(m_hFile, NULL, PAGE_READWRITE,
-            static_cast<DWORD>(static_cast<uint64_t>(target) >> 32),
-            static_cast<DWORD>(static_cast<uint64_t>(target) & 0xFFFFFFFFULL),
-            NULL);
-        if (!m_hMap)
-        {
-            m_sError = "CreateFileMapping failed: " + std::to_string(GetLastError());
-            ResetHandles();
-            return false;
-        }
-        void* p = MapViewOfFile(m_hMap, FILE_MAP_WRITE, 0, 0, 0);
-        if (!p)
-        {
-            m_sError = "MapViewOfFile failed: " + std::to_string(GetLastError());
-            ResetHandles();
-            return false;
-        }
-        m_pBase = p;
-        m_nSize = target;
-        m_nCount = target / sizeof(T);
-        return true;
+        if (!ValidateByteSize(byte_size)) return false;
+        m_hFile = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (!HasFileHandle()) { SetSystemError("CreateFile"); return false; }
+        return FinishOpenDirect(byte_size);
     }
 
-    /// @brief Windows æ¨¡å¼2ï¼šåªè¯»æ‰“å¼€æ–‡ä»¶ï¼Œæ˜ å°„ä¸º PAGE_WRITECOPYï¼ˆCOWï¼‰ã€‚
     bool OpenCowWindows(const std::string& path)
     {
-        m_hFile = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, NULL,
-            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-        if (m_hFile == INVALID_HANDLE_VALUE)
-        {
-            m_sError = "CreateFile failed: " + std::to_string(GetLastError());
-            return false;
-        }
-        LARGE_INTEGER sz;
-        if (!GetFileSizeEx(m_hFile, &sz))
-        {
-            m_sError = "GetFileSizeEx failed";
-            ResetHandles();
-            return false;
-        }
-        if (sz.QuadPart == 0)
-        {
-            m_nSize = 0; m_nCount = 0; m_pBase = NULL;
-            return true;
-        }
-        if (sz.QuadPart % static_cast<LONGLONG>(sizeof(T)) != 0)
-            m_sError = "warning: file size not multiple of record size";
-
-        m_hMap = CreateFileMappingA(m_hFile, NULL, PAGE_WRITECOPY,
-            static_cast<DWORD>(sz.QuadPart >> 32),
-            static_cast<DWORD>(sz.QuadPart & 0xFFFFFFFFULL),
-            NULL);
-        if (!m_hMap)
-        {
-            m_sError = "CreateFileMapping(PAGE_WRITECOPY) failed: " +
-                std::to_string(GetLastError());
-            ResetHandles();
-            return false;
-        }
-        void* p = MapViewOfFile(m_hMap, FILE_MAP_COPY, 0, 0, 0);
-        if (!p)
-        {
-            m_sError = "MapViewOfFile(FILE_MAP_COPY) failed: " +
-                std::to_string(GetLastError());
-            ResetHandles();
-            return false;
-        }
-        m_pBase = p;
-        m_nSize = static_cast<size_t>(sz.QuadPart);
-        m_nCount = m_nSize / sizeof(T);
-        return true;
+        m_hFile = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
+            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (!HasFileHandle()) { SetSystemError("CreateFile"); return false; }
+        return FinishOpenCow();
     }
 
-    HANDLE m_hFile;   ///< æ–‡ä»¶å¥æŸ„ï¼ˆWindowsï¼‰
-    HANDLE m_hMap;    ///< æ–‡ä»¶æ˜ å°„å¥æŸ„ï¼ˆWindowsï¼‰
+    HANDLE m_hFile;
+    HANDLE m_hMap;
 #else
-    /// @brief POSIX æ¨¡å¼1ï¼šopen(O_RDWR|O_CREAT) + ftruncate åˆ° byte_size + mmap(MAP_SHARED)ã€‚
     bool OpenDirectPosix(const std::string& path, size_t byte_size)
     {
+        if (!ValidateByteSize(byte_size)) return false;
         m_nFd = ::open(path.c_str(), O_RDWR | O_CREAT, 0644);
-        if (m_nFd < 0)
-        {
-            m_sError = std::string("open failed: ") + std::strerror(errno);
-            return false;
-        }
-        struct stat st;
-        if (fstat(m_nFd, &st) != 0)
-        {
-            m_sError = std::string("fstat failed: ") + std::strerror(errno);
-            ResetHandles();
-            return false;
-        }
-        size_t actual = static_cast<size_t>(st.st_size);
-        size_t target = (byte_size > 0) ? byte_size : actual;
-        if (target != actual)
-        {
-            if (ftruncate(m_nFd, static_cast<off_t>(target)) != 0)
-            {
-                m_sError = std::string("ftruncate failed: ") + std::strerror(errno);
-                ResetHandles();
-                return false;
-            }
-        }
-        if (target == 0)
-        {
-            m_nSize = 0; m_nCount = 0; m_pBase = nullptr;
-            return true;
-        }
-        if (target % sizeof(T) != 0)
-            m_sError = "warning: file size not multiple of record size";
-
-        void* p = mmap(nullptr, target, PROT_READ | PROT_WRITE,
-            MAP_SHARED, m_nFd, 0);
-        if (p == MAP_FAILED)
-        {
-            m_sError = std::string("mmap failed: ") + std::strerror(errno);
-            ResetHandles();
-            return false;
-        }
-        m_pBase = p;
-        m_nSize = target;
-        m_nCount = target / sizeof(T);
-        return true;
+        if (!HasFileHandle()) { SetSystemError("open"); return false; }
+        return FinishOpenDirect(byte_size);
     }
 
-    /// @brief POSIX æ¨¡å¼2ï¼šopen(O_RDONLY) + mmap(MAP_PRIVATE)ï¼Œå†™è§¦å‘ COW ä¸è½ç›˜ã€‚
     bool OpenCowPosix(const std::string& path)
     {
         m_nFd = ::open(path.c_str(), O_RDONLY);
-        if (m_nFd < 0)
-        {
-            m_sError = std::string("open failed: ") + std::strerror(errno);
-            return false;
-        }
-        struct stat st;
-        if (fstat(m_nFd, &st) != 0)
-        {
-            m_sError = std::string("fstat failed: ") + std::strerror(errno);
-            ResetHandles();
-            return false;
-        }
-        if (st.st_size == 0)
-        {
-            m_nSize = 0; m_nCount = 0; m_pBase = nullptr;
-            return true;
-        }
-        if (st.st_size % static_cast<off_t>(sizeof(T)) != 0)
-            m_sError = "warning: file size not multiple of record size";
+        if (!HasFileHandle()) { SetSystemError("open"); return false; }
+        return FinishOpenCow();
+    }
 
-        void* p = mmap(nullptr, static_cast<size_t>(st.st_size),
-            PROT_READ | PROT_WRITE,
-            MAP_PRIVATE, m_nFd, 0);
-        if (p == MAP_FAILED)
+    int m_nFd;
+#endif
+
+    bool HasFileHandle() const
+    {
+#ifdef _WIN32
+        return m_hFile != INVALID_HANDLE_VALUE;
+#else
+        return m_nFd >= 0;
+#endif
+    }
+
+    void SetSystemError(const char* operation) const
+    {
+#ifdef _WIN32
+        const DWORD saved = GetLastError();
+        m_sError = std::string(operation) + " failed: " + std::to_string(saved);
+#else
+        const int saved = errno;
+        m_sError = std::string(operation) + " failed: " + std::strerror(saved);
+#endif
+    }
+
+    // [ĞŞ¸Ä03/07] ÏÈ¼ì²é³Ë·¨ºÍÆ½Ì¨ÎÄ¼ş³¤¶ÈÉÏÏŞ£¬ÔÙÖ´ĞĞÈÎºÎ¿ÉÄÜ½Ø¶ÏÎÄ¼şµÄµ÷ÓÃ¡£
+    bool ValidateByteSize(size_t bytes)
+    {
+#ifdef _WIN32
+        const uint64_t max_file = static_cast<uint64_t>((std::numeric_limits<LONGLONG>::max)());
+#else
+        const uint64_t max_file = static_cast<uint64_t>((std::numeric_limits<off_t>::max)());
+#endif
+        if (static_cast<uint64_t>(bytes) > max_file)
         {
-            m_sError = std::string("mmap failed: ") + std::strerror(errno);
-            ResetHandles();
+            m_sError = "file size exceeds platform file-offset range";
             return false;
         }
-        m_pBase = p;
-        m_nSize = static_cast<size_t>(st.st_size);
-        m_nCount = m_nSize / sizeof(T);
         return true;
     }
-#ifdef _WIN32
-    /// @brief æŠŠæ–‡ä»¶å¤§å°æ¢å¤åˆ°æŒ‡å®šå­—èŠ‚æ•°ï¼ˆResize å¤±è´¥å›æ»šç”¨ï¼‰ã€‚
-    void RestoreFileSizeWindows(size_t bytes)
+
+    bool CountToBytes(size_t count, size_t& bytes)
     {
-        LARGE_INTEGER li;
-        li.QuadPart = static_cast<LONGLONG>(bytes);
-        SetFilePointerEx(m_hFile, li, NULL, FILE_BEGIN);
-        SetEndOfFile(m_hFile);
+        if (count > (std::numeric_limits<size_t>::max)() / sizeof(T))
+        {
+            m_sError = "record count to byte size overflow";
+            return false;
+        }
+        bytes = count * sizeof(T);
+        return ValidateByteSize(bytes);
     }
 
-    /// @brief ç”¨ç°æœ‰æ–‡ä»¶å¥æŸ„é‡æ–°å»ºç«‹ DirectWrite æ˜ å°„ï¼ˆä¸ openï¼‰ã€‚
-    /// @param bytes æ˜ å°„å­—èŠ‚æ•°
-    bool RemapDirectWindows(size_t bytes)
+    bool GetFileBytes(size_t& bytes)
     {
-        if (bytes == 0)
+        uint64_t raw = 0;
+#ifdef _WIN32
+        LARGE_INTEGER sz;
+        if (!GetFileSizeEx(m_hFile, &sz)) { SetSystemError("GetFileSizeEx"); return false; }
+        if (sz.QuadPart < 0) { m_sError = "negative file size"; return false; }
+        raw = static_cast<uint64_t>(sz.QuadPart);
+#else
+        struct stat st;
+        if (fstat(m_nFd, &st) != 0) { SetSystemError("fstat"); return false; }
+        if (st.st_size < 0) { m_sError = "negative file size"; return false; }
+        raw = static_cast<uint64_t>(st.st_size);
+#endif
+        if (raw > static_cast<uint64_t>((std::numeric_limits<size_t>::max)()))
         {
-            m_pBase = NULL;
-            m_nSize = 0;
-            m_nCount = 0;
-            return true;
+            m_sError = "file is too large for this process address size";
+            return false;
         }
-        m_hMap = CreateFileMappingA(
-            m_hFile, NULL, PAGE_READWRITE,
-            static_cast<DWORD>(static_cast<uint64_t>(bytes) >> 32),
-            static_cast<DWORD>(static_cast<uint64_t>(bytes) & 0xFFFFFFFFULL),
-            NULL);
-        if (!m_hMap) return false;
+        bytes = static_cast<size_t>(raw);
+        return ValidateByteSize(bytes);
+    }
 
-        void* p = MapViewOfFile(m_hMap, FILE_MAP_WRITE, 0, 0, 0);
+    bool SetFileSize(size_t bytes)
+    {
+        if (!ValidateByteSize(bytes)) return false;
+#ifdef _WIN32
+        LARGE_INTEGER pos;
+        pos.QuadPart = static_cast<LONGLONG>(bytes);
+        if (!SetFilePointerEx(m_hFile, pos, NULL, FILE_BEGIN))
+        {
+            SetSystemError("SetFilePointerEx"); return false;
+        }
+        if (!SetEndOfFile(m_hFile)) { SetSystemError("SetEndOfFile"); return false; }
+#else
+        int rc;
+        do { rc = ftruncate(m_nFd, static_cast<off_t>(bytes)); } while (rc != 0 && errno == EINTR);
+        if (rc != 0) { SetSystemError("ftruncate"); return false; }
+#endif
+        return true;
+    }
+
+    bool SyncFile()
+    {
+#ifdef _WIN32
+        if (!FlushFileBuffers(m_hFile)) { SetSystemError("FlushFileBuffers"); return false; }
+#else
+        int rc;
+        do { rc = fsync(m_nFd); } while (rc != 0 && errno == EINTR);
+        if (rc != 0) { SetSystemError("fsync"); return false; }
+#endif
+        return true;
+    }
+
+    // [ĞŞ¸Ä07] Ö»ÓĞ½â³ıÓ³Éä³É¹¦ºó²ÅÇåÁã£»m_nSize Ê¼ÖÕÊÇÕæÊµÓ³Éä³¤¶È¡£
+    bool ReleaseView()
+    {
+        if (m_pBase)
+        {
+#ifdef _WIN32
+            if (!UnmapViewOfFile(m_pBase)) { SetSystemError("UnmapViewOfFile"); return false; }
+#else
+            if (munmap(m_pBase, m_nSize) != 0) { SetSystemError("munmap"); return false; }
+#endif
+        }
+        m_pBase = nullptr;
+        m_nSize = 0;
+        m_nCount = 0;
+#ifdef _WIN32
+        if (m_hMap)
+        {
+            if (!CloseHandle(m_hMap)) { SetSystemError("CloseHandle(mapping)"); return false; }
+            m_hMap = NULL;
+        }
+#endif
+        return true;
+    }
+
+    // [ĞŞ¸Ä07] ½öÔÚÍêÈ«³É¹¦ºó·¢²¼ÊÓÍ¼ºÍ³¤¶È£¬±ÜÃâ¿ÕÖ¸ÕëÅäÉÏ·ÇÁã Count()¡£
+    bool MapCurrentFile(size_t bytes, MapMode mode)
+    {
+        if (bytes == 0) return true; // ¿ÕÎÄ¼ş±£ÁôÎÄ¼ş¾ä±ú£¬µ«Ã»ÓĞÓ³ÉäÊÓÍ¼¡£
+        if (!ValidateByteSize(bytes)) return false;
+#ifdef _WIN32
+        const DWORD protect = mode == MapMode::CopyOnWrite ? PAGE_WRITECOPY : PAGE_READWRITE;
+        m_hMap = CreateFileMappingA(m_hFile, NULL, protect,
+            static_cast<DWORD>(static_cast<uint64_t>(bytes) >> 32),
+            static_cast<DWORD>(static_cast<uint64_t>(bytes) & 0xFFFFFFFFULL), NULL);
+        if (!m_hMap) { SetSystemError("CreateFileMapping"); return false; }
+        void* p = MapViewOfFile(m_hMap,
+            mode == MapMode::CopyOnWrite ? FILE_MAP_COPY : FILE_MAP_WRITE, 0, 0, 0);
         if (!p)
         {
+            SetSystemError("MapViewOfFile");
             CloseHandle(m_hMap);
             m_hMap = NULL;
             return false;
         }
-        m_pBase = p;
-        m_nSize = bytes;
-        m_nCount = bytes / sizeof(T);
-        return true;
-    }
 #else
-    /// @brief ç”¨ç°æœ‰ fd é‡æ–°å»ºç«‹ DirectWrite æ˜ å°„ï¼ˆä¸ openã€ä¸æ”¹æ–‡ä»¶å¤§å°ï¼‰ã€‚
-    bool RemapDirectPosix(size_t bytes)
-    {
-        if (bytes == 0)
-        {
-            m_pBase = nullptr;
-            m_nSize = 0;
-            m_nCount = 0;
-            return true;
-        }
         void* p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
-            MAP_SHARED, m_nFd, 0);
-        if (p == MAP_FAILED) return false;
+            mode == MapMode::CopyOnWrite ? MAP_PRIVATE : MAP_SHARED, m_nFd, 0);
+        if (p == MAP_FAILED) { SetSystemError("mmap"); return false; }
+#endif
         m_pBase = p;
         m_nSize = bytes;
         m_nCount = bytes / sizeof(T);
         return true;
     }
-#endif
 
-    int m_nFd;   ///< æ–‡ä»¶æè¿°ç¬¦ï¼ˆPOSIXï¼‰
-#endif
+    bool FinishOpenDirect(size_t byte_size)
+    {
+        size_t actual = 0;
+        if (!GetFileBytes(actual)) { ResetHandles(); return false; }
+        const size_t target = byte_size > 0 ? byte_size : actual;
+        if ((target != actual && !SetFileSize(target)) ||
+            !MapCurrentFile(target, MapMode::DirectWrite))
+        {
+            ResetHandles();
+            return false;
+        }
+        if (target % sizeof(T) != 0)
+            m_sError = "warning: file size not multiple of record size";
+        return true;
+    }
+
+    bool FinishOpenCow()
+    {
+        size_t bytes = 0;
+        if (!GetFileBytes(bytes) || !MapCurrentFile(bytes, MapMode::CopyOnWrite))
+        {
+            ResetHandles();
+            return false;
+        }
+        if (bytes % sizeof(T) != 0)
+            m_sError = "warning: file size not multiple of record size";
+        return true;
+    }
+
+    // [ĞŞ¸Ä03] Ö»¾¡Á¦»Ö¸´³¤¶È¡¢Ó³ÉäºÍÓĞĞ§ÌõÊı£¬ÒÑ¾­±»½Ø¶ÏµÄÎ²²¿Êı¾İÎŞ·¨»Ö¸´¡£
+    void RestoreDirectState(size_t old_size, size_t old_count, const std::string& first_error)
+    {
+        if (!SetFileSize(old_size) || !MapCurrentFile(old_size, MapMode::DirectWrite))
+        {
+            const std::string rollback_error = m_sError;
+            ResetHandles();
+            ClearLruState();
+            m_sError = first_error + "; rollback failed: " + rollback_error;
+            return;
+        }
+        m_nCount = old_count;
+        m_sError = first_error;
+    }
 
     // --------------------------------------------------------
-    // é€šç”¨æˆå‘˜å˜é‡
+    // Í¨ÓÃ³ÉÔ±±äÁ¿
     // --------------------------------------------------------
 
-    void* m_pBase;      ///< æ˜ å°„åŸºåœ°å€ï¼ˆnullptr è¡¨ç¤ºæœªæ˜ å°„ï¼‰
-    size_t      m_nSize;      ///< æ˜ å°„å­—èŠ‚æ•°
-    size_t      m_nCount;     ///< æ˜ å°„å…ƒç´ ä¸ªæ•°ï¼ˆm_nSize / sizeof(T)ï¼‰
-    MapMode     m_eMode;      ///< å½“å‰æ˜ å°„æ¨¡å¼
-    std::string m_sError;     ///< æœ€è¿‘ä¸€æ¬¡é”™è¯¯ä¿¡æ¯
+    void* m_pBase;      ///< Ó³Éä»ùµØÖ·£¨nullptr ±íÊ¾Î´Ó³Éä£©
+    size_t      m_nSize;      ///< Ó³Éä×Ö½ÚÊı
+    size_t      m_nCount;     ///< ÓĞĞ§¼ÇÂ¼Êı£¬ÔÊĞíĞ¡ÓÚÓ³ÉäÈİÁ¿ // [ĞŞ¸Ä04]
+    MapMode     m_eMode;      ///< µ±Ç°Ó³ÉäÄ£Ê½
+    mutable std::string m_sError; // [ĞŞ¸Ä09] const ·ÃÎÊÒ²¿ÉÄÜ¼ÇÂ¼»º´æ»ØÊÕ´íÎó¡£     ///< ×î½üÒ»´Î´íÎóĞÅÏ¢
 
     // --------------------------------------------------------
-    // LRU / dirty çŠ¶æ€ï¼ˆç”± m_mtxLru ä¿æŠ¤ï¼‰
+    // LRU / dirty ×´Ì¬£¨ÓÉ m_mtxLru ±£»¤£©
     // --------------------------------------------------------
 
-    mutable std::mutex m_mtxLru;   ///< ä¿æŠ¤ä»¥ä¸‹æ‰€æœ‰ LRU/dirty çŠ¶æ€
-    mutable std::list<size_t> m_listLru;   ///< LRU åŒå‘é“¾è¡¨ï¼Œå¤´éƒ¨æœ€æ–°ã€å°¾éƒ¨æœ€æ—§ï¼ˆå­˜ page_idxï¼‰
-    mutable std::unordered_map<size_t, std::list<size_t>::iterator> m_mapLru;  ///< page_idx â†’ m_listLru è¿­ä»£å™¨
-    mutable std::unordered_set<size_t> m_setDirty;  ///< è¢«æ ‡è®° dirty çš„ page_idx é›†åˆï¼ˆå¸¸é©»ã€ä¸æ·˜æ±°ï¼‰
-    mutable bool m_bAllDirty;      ///< true è¡¨ç¤ºç¦ç”¨æ·˜æ±°ï¼ˆCOW ä¸‹è°ƒç”¨ Data() åç½®ä½ï¼‰
-    size_t m_nLruCapacity;         ///< LRU å®¹é‡ï¼ˆclean é¡µæ•°ä¸Šé™ï¼›0 è¡¨ç¤ºç¦ç”¨ LRUï¼‰
-    std::atomic<bool> m_bLruEnabled;  ///< LRU æ˜¯å¦å¯ç”¨ï¼ˆm_nLruCapacity > 0ï¼‰
-    size_t m_nPageSize;            ///< ç³»ç»Ÿé¡µå¤§å°ï¼ˆå­—èŠ‚ï¼‰
+    mutable std::mutex m_mtxLru;   ///< ±£»¤ÒÔÏÂËùÓĞ LRU/dirty ×´Ì¬
+    mutable std::list<size_t> m_listLru;   ///< LRU Ë«ÏòÁ´±í£¬Í·²¿×îĞÂ¡¢Î²²¿×î¾É£¨´æ page_idx£©
+    mutable std::unordered_map<size_t, std::list<size_t>::iterator> m_mapLru;  ///< page_idx ¡ú m_listLru µü´úÆ÷
+    mutable std::unordered_set<size_t> m_setDirty;  ///< ±»±ê¼Ç dirty µÄ page_idx ¼¯ºÏ£¨³£×¤¡¢²»ÌÔÌ­£©
+    mutable bool m_bAllDirty;      ///< true ±íÊ¾½ûÓÃÌÔÌ­£¨COW ÏÂµ÷ÓÃ Data() ºóÖÃÎ»£©
+    size_t m_nLruCapacity;         ///< LRU ÈİÁ¿£¨clean Ò³ÊıÉÏÏŞ£»0 ±íÊ¾½ûÓÃ LRU£©
+    std::atomic<bool> m_bLruEnabled;  ///< LRU ÊÇ·ñÆôÓÃ£¨m_nLruCapacity > 0£©
+    size_t m_nPageSize;            ///< ÏµÍ³Ò³´óĞ¡£¨×Ö½Ú£©
+
+    size_t m_nDirectBlockSize;     // DirectWrite Ò³¶ÔÆë¿é´óĞ¡£¨×Ö½Ú£©£»¹Ø±Õ»º´æÊ±Îª 0¡£
+    size_t m_nDirectCapacity;      // DirectWrite ×î´ó»º´æ¿éÊı£»0 ²»¸Ä±ä¾É½Ó¿ÚĞĞÎª¡£
+    size_t m_nDirectWriteBatch;    // ÏµÍ³Í¬²½µÄÇø¼ä×Ö½ÚÊı£»Ä¬ÈÏµÈÓÚ»º´æ¿é´óĞ¡¡£
+    mutable std::list<size_t> m_listDirect; // DirectWrite LRU£¬Í·×îĞÂ¡¢Î²×î¾É£¬±£´æ¿éºÅ¡£
+    mutable std::unordered_map<size_t, S_DIRECT_BLOCK> m_mapDirect; // ¿éºÅµ½ dirty/LRU ÔªÊı¾İ¡£
+    mutable size_t m_nDirectLast;  // ×î½ü·ÃÎÊ¿éºÅ£»Óë¿ì½İÖ¸Õë¹²Í¬Ê¹ÓÃ¡£
+    mutable S_DIRECT_BLOCK* m_pDirectLast; // ×î½ü¿éµÄ¿ì½İÖ¸Õë£»ÌÔÌ­»òÇåÀíºóÖÃ¿Õ¡£
+    mutable size_t m_nDirectPeakBytes; // µ±Ç°ÎÄ¼şÉúÃüÖÜÆÚÄÚÊÜ¿Ø»º´æµÄ·åÖµÔ¤Ëã×Ö½Ú¡£
+    mutable S_FILEMAP_DIRECT_STATS m_directStats; // µ±Ç°ÎÄ¼şµÄĞ´»Ø¡¢Î´ÃüÖĞ¼°ÌÔÌ­ÀÛ¼ÆÍ³¼Æ¡£
+    mutable std::string m_sDirectError; // ±¾´ÎÉú³ÉÊ×´ÎĞ´»Ø/ÊÍ·Å´íÎó£»¹Ø±Õºó²ÅÇå³ı¡£
 };
 
 #ifdef BUBASE_TEST
@@ -6984,7 +7236,7 @@ private:
                 ++actual;
             }
 
-            // flush è½ç›˜ + æˆªæ–­åˆ° actual æ¡ + å…³é—­
+            // flush ÂäÅÌ + ½Ø¶Ïµ½ actual Ìõ + ¹Ø±Õ
             if (!m.close_direct(actual)) {
                 std::fprintf(stderr, "close_direct failed: %s\n", m.error().c_str());
             }
@@ -7000,24 +7252,24 @@ private:
                 return;
             }
 
-            // ===== é˜¶æ®µ1ï¼šç”Ÿæˆ =====
+            // ===== ½×¶Î1£ºÉú³É =====
             for (size_t i = 0; i < MAX_N; ++i) {
                 if (i >= 3'000'000) break;
                 m[i] = Record{ (int)i, i * 1.0 };
                 ++actual;
             }
 
-            // ===== å°±åœ°è½¬ COWï¼šflush â†’ æˆªæ–­åˆ° 3M æ¡ â†’ é‡æ–°æ˜ å°„ =====
+            // ===== ¾ÍµØ×ª COW£ºflush ¡ú ½Ø¶Ïµ½ 3M Ìõ ¡ú ÖØĞÂÓ³Éä =====
             if (!m.switch_to_cow(actual)) {
                 std::fprintf(stderr, "switch_to_cow failed: %s\n", m.error().c_str());
                 return;
             }
-            // æ­¤æ—¶ m.mode() == CopyOnWriteï¼Œm.count() == 3000000
+            // ´ËÊ± m.mode() == CopyOnWrite£¬m.count() == 3000000
 
-            // ===== é˜¶æ®µ2ï¼šCOW å¤„ç† =====
-            m.set_lru_capacity(1024);   // æœ€å¤š 1024 ä¸ª clean é¡µå¸¸é©»
+            // ===== ½×¶Î2£ºCOW ´¦Àí =====
+            m.set_lru_capacity(1024);   // ×î¶à 1024 ¸ö clean Ò³³£×¤
 
-            // ç¬¬ä¸€è½®ï¼šé¡ºåºè¯» + æ¡ä»¶å†™
+            // µÚÒ»ÂÖ£ºË³Ğò¶Á + Ìõ¼şĞ´
             for (size_t i = 0; i < m.count(); ++i) {
                 const CFileMapping<Record>& cm = m;
                 if (cm[i].value > 1'500'000.0) {
@@ -7026,20 +7278,20 @@ private:
                 }
             }
 
-            // ç¬¬äºŒè½®ï¼šåº”ç”¨é€»è¾‘å›çœ‹æŸäº›æ•°æ®
-            // reload ç¡®ä¿åœ¨å†…å­˜ï¼šdirty é¡µä¿ç•™ä¿®æ”¹ï¼Œclean é¡µè¢«æ·˜æ±°åˆ™ä»æ–‡ä»¶åŠ è½½
+            // µÚ¶şÂÖ£ºÓ¦ÓÃÂß¼­»Ø¿´Ä³Ğ©Êı¾İ
+            // reload È·±£ÔÚÄÚ´æ£ºdirty Ò³±£ÁôĞŞ¸Ä£¬clean Ò³±»ÌÔÌ­Ôò´ÓÎÄ¼ş¼ÓÔØ
             for (size_t i = 0; i < m.count(); i += 1000) {
                 m.reload(i);
                 const CFileMapping<Record>& cm = m;
                 if (cm[i].value > 3'000'000.0) {
-                    // ä¹‹å‰æ”¹è¿‡ï¼Œdirty é¡µå¸¸é©»ï¼Œè¯»åˆ°ä¿®æ”¹åçš„å€¼
+                    // Ö®Ç°¸Ä¹ı£¬dirty Ò³³£×¤£¬¶Áµ½ĞŞ¸ÄºóµÄÖµ
                 }
             }
 
             std::printf("count=%zu clean=%zu dirty=%zu\n",
                 m.count(), m.lru_cached_pages(), m.lru_dirty_pages());
 
-            // é€€å‡ºï¼šclose ä¸ msyncï¼Œä¿®æ”¹ä¸¢å¼ƒ
+            // ÍË³ö£ºclose ²» msync£¬ĞŞ¸Ä¶ªÆú
         }
 
         int main()
@@ -7063,13 +7315,13 @@ private:
                     m[i].value = -1.0;
                 }
             }
-            // æ‰€æœ‰ä¿®æ”¹é€€å‡ºæ—¶ä¸¢å¼ƒï¼Œdata.bin ä¸å˜
+            // ËùÓĞĞŞ¸ÄÍË³öÊ±¶ªÆú£¬data.bin ²»±ä
         }
 
         void GenerateWithResize()
         {
             CFileMapping<Record> m;
-            // åˆå§‹åªæ˜ å°„ 1024 æ¡ï¼Œè¿œå°äºæœ€ç»ˆè§„æ¨¡
+            // ³õÊ¼Ö»Ó³Éä 1024 Ìõ£¬Ô¶Ğ¡ÓÚ×îÖÕ¹æÄ£
             if (!m.OpenDirect("data.bin", 1024 * sizeof(Record))) {
                 std::fprintf(stderr, "%s\n", m.Error().c_str());
                 return;
@@ -7080,7 +7332,7 @@ private:
 
             for (size_t i = 0; i < FINAL_N; ++i)
             {
-                // å†™ä¹‹å‰ç¡®ä¿å®¹é‡å¤Ÿ
+                // Ğ´Ö®Ç°È·±£ÈİÁ¿¹»
                 if (i >= m.Count())
                 {
                     size_t new_cap = m.Count() * 2;
@@ -7094,102 +7346,102 @@ private:
                 ++actual;
             }
 
-            // æ”¶å°¾ï¼šFlush + æˆªæ–­åˆ°å®é™…å¤§å° + å…³é—­
+            // ÊÕÎ²£ºFlush + ½Ø¶Ïµ½Êµ¼Ê´óĞ¡ + ¹Ø±Õ
             m.CloseDirect(actual);
         }
-        //ä¸‰ã€è¯¦ç»†è¯´æ˜
-        //    1. ä¸¤ç§æ¨¡å¼çš„æ•°æ®æµ
-        //    é˜¶æ®µ	è°ƒç”¨	æ˜ å°„æ–¹å¼	å†™å…¥è½ç›˜ï¼Ÿ	LRU
-        //    æ¨¡å¼1 ç”Ÿæˆ	open_direct(path, max_bytes)	MAP_SHARED / PAGE_READWRITE	ä¸ä¸»åŠ¨ï¼›flush() æ‰ç¡®ä¿	æ— 
-        //    æ¨¡å¼1 æ”¶å°¾ï¼ˆåªç”Ÿæˆï¼‰	close_direct(actual_count)	â€”	flush() åæˆªæ–­å…³é—­	â€”
-        //    æ¨¡å¼1 æ”¶å°¾ï¼ˆè½¬å¤„ç†ï¼‰	switch_to_cow(actual_count)	å˜æˆ MAP_PRIVATE / PAGE_WRITECOPY	ä¹‹åä¿®æ”¹ä¸è½ç›˜	å¯å¯ç”¨
-        //    æ¨¡å¼2 å¤„ç†	open_cow(path) æˆ–ä¸Šä¸€æ­¥ switch_to_cow	COW	ä¸è½ç›˜	æ”¯æŒ
-        //    2. switch_to_cow çš„æ­¥éª¤
-        //    flush()ï¼šå…ˆç¡®ä¿ç”Ÿæˆçš„æ•°æ®è½ç›˜ï¼Œå¦åˆ™æˆªæ–­å¯èƒ½ä¸¢æœªå†™å›æ•°æ®ã€‚
+        //Èı¡¢ÏêÏ¸ËµÃ÷
+        //    1. Á½ÖÖÄ£Ê½µÄÊı¾İÁ÷
+        //    ½×¶Î	µ÷ÓÃ	Ó³Éä·½Ê½	Ğ´ÈëÂäÅÌ£¿	LRU
+        //    Ä£Ê½1 Éú³É	open_direct(path, max_bytes)	MAP_SHARED / PAGE_READWRITE	²»Ö÷¶¯£»flush() ²ÅÈ·±£	ÎŞ
+        //    Ä£Ê½1 ÊÕÎ²£¨Ö»Éú³É£©	close_direct(actual_count)	¡ª	flush() ºó½Ø¶Ï¹Ø±Õ	¡ª
+        //    Ä£Ê½1 ÊÕÎ²£¨×ª´¦Àí£©	switch_to_cow(actual_count)	±ä³É MAP_PRIVATE / PAGE_WRITECOPY	Ö®ºóĞŞ¸Ä²»ÂäÅÌ	¿ÉÆôÓÃ
+        //    Ä£Ê½2 ´¦Àí	open_cow(path) »òÉÏÒ»²½ switch_to_cow	COW	²»ÂäÅÌ	Ö§³Ö
+        //    2. switch_to_cow µÄ²½Öè
+        //    flush()£ºÏÈÈ·±£Éú³ÉµÄÊı¾İÂäÅÌ£¬·ñÔò½Ø¶Ï¿ÉÄÜ¶ªÎ´Ğ´»ØÊı¾İ¡£
 
-        //    é‡Šæ”¾æ—§æ˜ å°„ï¼šmunmap / UnmapViewOfFile + CloseHandle(hMap)ï¼Œä¿ç•™æ–‡ä»¶å¥æŸ„ã€‚
+        //    ÊÍ·Å¾ÉÓ³Éä£ºmunmap / UnmapViewOfFile + CloseHandle(hMap)£¬±£ÁôÎÄ¼ş¾ä±ú¡£
 
-        //    æˆªæ–­ï¼šftruncate(fd, actual_bytes) / SetEndOfFile(actual_bytes)ã€‚
+        //    ½Ø¶Ï£ºftruncate(fd, actual_bytes) / SetEndOfFile(actual_bytes)¡£
 
-        //    é‡æ–°æ˜ å°„ä¸º COWï¼šmmap(MAP_PRIVATE) / CreateFileMapping(PAGE_WRITECOPY) + MapViewOfFile(FILE_MAP_COPY)ã€‚
+        //    ÖØĞÂÓ³ÉäÎª COW£ºmmap(MAP_PRIVATE) / CreateFileMapping(PAGE_WRITECOPY) + MapViewOfFile(FILE_MAP_COPY)¡£
 
-        //    é‡ç½®çŠ¶æ€ï¼šm_nSize_ã€m_nCount_ æ›´æ–°ï¼ŒLRU / dirty çŠ¶æ€æ¸…ç©ºã€‚
+        //    ÖØÖÃ×´Ì¬£ºm_nSize_¡¢m_nCount_ ¸üĞÂ£¬LRU / dirty ×´Ì¬Çå¿Õ¡£
 
-        //    ä¸ºä»€ä¹ˆä¸é‡æ–° openï¼šå¤ç”¨æ–‡ä»¶å¥æŸ„ï¼Œé¿å…è·¯å¾„è¢«æ”¹å / åˆ é™¤å¯¼è‡´å¤±è´¥ï¼Œä¹Ÿçœä¸€æ¬¡ open çš„å¼€é”€ã€‚
+        //    ÎªÊ²Ã´²»ÖØĞÂ open£º¸´ÓÃÎÄ¼ş¾ä±ú£¬±ÜÃâÂ·¾¶±»¸ÄÃû / É¾³ıµ¼ÖÂÊ§°Ü£¬Ò²Ê¡Ò»´Î open µÄ¿ªÏú¡£
 
-        //    3. COW è¯­ä¹‰ï¼ˆLinux / Windows ä¸€è‡´ï¼‰
-        //    è¯»ï¼šç¼ºé¡µæ—¶ä»æ–‡ä»¶è¯»å…¥å†…å­˜ã€‚
+        //    3. COW ÓïÒå£¨Linux / Windows Ò»ÖÂ£©
+        //    ¶Á£ºÈ±Ò³Ê±´ÓÎÄ¼ş¶ÁÈëÄÚ´æ¡£
 
-        //    å†™ï¼šç¬¬ä¸€æ¬¡å†™æŸé¡µè§¦å‘ COWï¼Œå†…æ ¸å¤åˆ¶è¯¥é¡µä¸ºç§æœ‰åŒ¿åé¡µï¼Œåç»­å†™åªæ”¹ç§æœ‰é¡µã€‚
+        //    Ğ´£ºµÚÒ»´ÎĞ´Ä³Ò³´¥·¢ COW£¬ÄÚºË¸´ÖÆ¸ÃÒ³ÎªË½ÓĞÄäÃûÒ³£¬ºóĞøĞ´Ö»¸ÄË½ÓĞÒ³¡£
 
-        //    munmap / UnmapViewOfFileï¼šç§æœ‰é¡µé‡Šæ”¾ï¼Œæ–‡ä»¶ä¸å˜ã€‚
+        //    munmap / UnmapViewOfFile£ºË½ÓĞÒ³ÊÍ·Å£¬ÎÄ¼ş²»±ä¡£
 
-        //    4. dirty / clean é¡µçš„åŒºåˆ†
-        //    ç”¨æˆ·æ€æ— æ³•ç²¾ç¡®æŸ¥è¯¢ COW é¡µæ˜¯å¦å·²è¢«å†™è¿‡ã€‚æ‰€ä»¥ï¼š
+        //    4. dirty / clean Ò³µÄÇø·Ö
+        //    ÓÃ»§Ì¬ÎŞ·¨¾«È·²éÑ¯ COW Ò³ÊÇ·ñÒÑ±»Ğ´¹ı¡£ËùÒÔ£º
 
-        //    mark_dirty(idx)ï¼šæ˜¾å¼å¥‘çº¦ï¼Œåº”ç”¨å£°æ˜"æˆ‘å¯èƒ½è¦å†™è¿™ä¸€é¡µ"ã€‚è¯¥é¡µä» LRU ç§»é™¤ï¼Œå¸¸é©»å†…å­˜ï¼Œæ°¸ä¸æ·˜æ±°ã€‚
+        //    mark_dirty(idx)£ºÏÔÊ½ÆõÔ¼£¬Ó¦ÓÃÉùÃ÷"ÎÒ¿ÉÄÜÒªĞ´ÕâÒ»Ò³"¡£¸ÃÒ³´Ó LRU ÒÆ³ı£¬³£×¤ÄÚ´æ£¬ÓÀ²»ÌÔÌ­¡£
 
-        //    é const operator[] / at()ï¼šè‡ªåŠ¨è°ƒç”¨ mark_dirtyï¼Œä½œä¸ºå®‰å…¨å…œåº•ã€‚
+        //    ·Ç const operator[] / at()£º×Ô¶¯µ÷ÓÃ mark_dirty£¬×÷Îª°²È«¶µµ×¡£
 
-        //    const è®¿é—®ï¼šæ­£å¸¸å‚ä¸ LRUï¼Œå¯è¢«æ·˜æ±°ã€‚
+        //    const ·ÃÎÊ£ºÕı³£²ÎÓë LRU£¬¿É±»ÌÔÌ­¡£
 
-        //    é const data()ï¼šæ— æ³•è·Ÿè¸ªå†™ï¼Œä¿å®ˆåœ°ç¦ç”¨ LRU æ·˜æ±°ï¼ˆm_all_dirty_ = trueï¼‰ï¼Œæ‰€æœ‰é¡µå¸¸é©»ã€‚
+        //    ·Ç const data()£ºÎŞ·¨¸ú×ÙĞ´£¬±£ÊØµØ½ûÓÃ LRU ÌÔÌ­£¨m_all_dirty_ = true£©£¬ËùÓĞÒ³³£×¤¡£
 
-        //    å…³é”®ï¼šmark_dirty å¿…é¡»åœ¨å†™ä¹‹å‰è°ƒç”¨ã€‚å¦‚æœå…ˆå†™åæ ‡è®°ï¼Œä¸”è¯¥é¡µæ°å¥½è¢« LRU æ·˜æ±°ï¼Œä¿®æ”¹ä¼šä¸¢ã€‚
+        //    ¹Ø¼ü£ºmark_dirty ±ØĞëÔÚĞ´Ö®Ç°µ÷ÓÃ¡£Èç¹ûÏÈĞ´ºó±ê¼Ç£¬ÇÒ¸ÃÒ³Ç¡ºÃ±» LRU ÌÔÌ­£¬ĞŞ¸Ä»á¶ª¡£
 
-        //    5. reload çš„è¯­ä¹‰
-        //    ç¡®ä¿ idx æ‰€åœ¨é¡µå½“å‰åœ¨å†…å­˜ï¼Œä¸ä¸¢å¼ƒä»»ä½•ä¿®æ”¹ï¼š
+        //    5. reload µÄÓïÒå
+        //    È·±£ idx ËùÔÚÒ³µ±Ç°ÔÚÄÚ´æ£¬²»¶ªÆúÈÎºÎĞŞ¸Ä£º
 
-        //    é¡µçŠ¶æ€	è¡Œä¸º
-        //    dirty é¡µ	å¸¸é©»ï¼Œä¿®æ”¹ä¿ç•™ï¼Œç›´æ¥è¿”å›
-        //    clean é¡µåœ¨ LRU	ç§»åˆ° LRU å¤´éƒ¨ï¼ˆåˆ·æ–°çƒ­åº¦ï¼‰
-        //    clean é¡µä¸åœ¨ LRU	åŠ å…¥ LRUï¼Œæ·˜æ±°æœ€æ—§é¡µï¼Œä»æ–‡ä»¶é¢„è¯»
-        //    m_all_dirty_	æ·˜æ±°å·²ç¦ç”¨ï¼Œç›´æ¥è¿”å›
-        //    Linux ç”¨ madvise(MADV_WILLNEED) å¼‚æ­¥é¢„è¯»ï¼›Windows ç”¨ volatile è¯»è§¦å‘ç¼ºé¡µã€‚
+        //    Ò³×´Ì¬	ĞĞÎª
+        //    dirty Ò³	³£×¤£¬ĞŞ¸Ä±£Áô£¬Ö±½Ó·µ»Ø
+        //    clean Ò³ÔÚ LRU	ÒÆµ½ LRU Í·²¿£¨Ë¢ĞÂÈÈ¶È£©
+        //    clean Ò³²»ÔÚ LRU	¼ÓÈë LRU£¬ÌÔÌ­×î¾ÉÒ³£¬´ÓÎÄ¼şÔ¤¶Á
+        //    m_all_dirty_	ÌÔÌ­ÒÑ½ûÓÃ£¬Ö±½Ó·µ»Ø
+        //    Linux ÓÃ madvise(MADV_WILLNEED) Òì²½Ô¤¶Á£»Windows ÓÃ volatile ¶Á´¥·¢È±Ò³¡£
 
-        //    6. LRU æ·˜æ±°ï¼ˆä»… clean é¡µï¼‰
-        //    æ¯æ¬¡ const è®¿é—®ï¼Œtouch_page æŠŠé¡µç§»åˆ° LRU å¤´éƒ¨ã€‚
+        //    6. LRU ÌÔÌ­£¨½ö clean Ò³£©
+        //    Ã¿´Î const ·ÃÎÊ£¬touch_page °ÑÒ³ÒÆµ½ LRU Í·²¿¡£
 
-        //    LRU è¶…å®¹é‡æ—¶ï¼Œä»å°¾éƒ¨æ·˜æ±°ï¼ŒLinux ä¸Š madvise(MADV_DONTNEED)ã€‚
+        //    LRU ³¬ÈİÁ¿Ê±£¬´ÓÎ²²¿ÌÔÌ­£¬Linux ÉÏ madvise(MADV_DONTNEED)¡£
 
-        //    dirty é¡µä»ä¸è¿›å…¥ LRU åˆ—è¡¨ï¼Œæ‰€ä»¥æ·˜æ±°çš„ä¸€å®šæ˜¯ clean é¡µï¼Œå®‰å…¨ã€‚
+        //    dirty Ò³´Ó²»½øÈë LRU ÁĞ±í£¬ËùÒÔÌÔÌ­µÄÒ»¶¨ÊÇ clean Ò³£¬°²È«¡£
 
-        //    7. å¹³å°å·®å¼‚
-        //    æ“ä½œ	Linux	Windows
-        //    æ¨¡å¼1 æ˜ å°„	mmap(MAP_SHARED)	CreateFileMapping(PAGE_READWRITE)
-        //    æ¨¡å¼2 æ˜ å°„	mmap(MAP_PRIVATE)	CreateFileMapping(PAGE_WRITECOPY)
+        //    7. Æ½Ì¨²îÒì
+        //    ²Ù×÷	Linux	Windows
+        //    Ä£Ê½1 Ó³Éä	mmap(MAP_SHARED)	CreateFileMapping(PAGE_READWRITE)
+        //    Ä£Ê½2 Ó³Éä	mmap(MAP_PRIVATE)	CreateFileMapping(PAGE_WRITECOPY)
         //    flush	msync(MS_SYNC)	FlushViewOfFile + FlushFileBuffers
-        //    LRU æ·˜æ±° clean é¡µ	madvise(MADV_DONTNEED)ï¼Œå®é™…é‡Šæ”¾é¡µ	ä»…ä»ç»Ÿè®¡ç§»é™¤ï¼ŒOS è‡ªç„¶å›æ”¶
-        //    reload é¢„è¯»	madvise(MADV_WILLNEED) å¼‚æ­¥	volatile è¯»è§¦å‘ç¼ºé¡µ
-        //    é€€å‡ºä¸¢ä¿®æ”¹	munmap	UnmapViewOfFile
-        //    Windows ä¸Š LRU çš„"æ·˜æ±°"åªå½±å“ç»Ÿè®¡ï¼Œclean æ–‡ä»¶é¡µç”± OS åœ¨å†…å­˜å‹åŠ›ä¸‹å›æ”¶ï¼Œè¯­ä¹‰æ­£ç¡®ã€‚
+        //    LRU ÌÔÌ­ clean Ò³	madvise(MADV_DONTNEED)£¬Êµ¼ÊÊÍ·ÅÒ³	½ö´ÓÍ³¼ÆÒÆ³ı£¬OS ×ÔÈ»»ØÊÕ
+        //    reload Ô¤¶Á	madvise(MADV_WILLNEED) Òì²½	volatile ¶Á´¥·¢È±Ò³
+        //    ÍË³ö¶ªĞŞ¸Ä	munmap	UnmapViewOfFile
+        //    Windows ÉÏ LRU µÄ"ÌÔÌ­"Ö»Ó°ÏìÍ³¼Æ£¬clean ÎÄ¼şÒ³ÓÉ OS ÔÚÄÚ´æÑ¹Á¦ÏÂ»ØÊÕ£¬ÓïÒåÕıÈ·¡£
 
-        //    8. çº¿ç¨‹å®‰å…¨
-        //    at / operator[] / mark_dirty / reload / prefetchï¼šå¯å¤šçº¿ç¨‹å¹¶å‘ï¼Œå†…éƒ¨æœ‰ m_lru_mtx_ ä¿æŠ¤ã€‚
+        //    8. Ïß³Ì°²È«
+        //    at / operator[] / mark_dirty / reload / prefetch£º¿É¶àÏß³Ì²¢·¢£¬ÄÚ²¿ÓĞ m_lru_mtx_ ±£»¤¡£
 
-        //    open_ * / close / switch_to_cow / close_direct / set_lru_capacity / ç§»åŠ¨èµ‹å€¼ï¼šä¸åº”ä¸ä»»ä½•è®¿é—®å¹¶å‘ï¼Œç”±è°ƒç”¨æ–¹ä¿è¯ã€‚
+        //    open_ * / close / switch_to_cow / close_direct / set_lru_capacity / ÒÆ¶¯¸³Öµ£º²»Ó¦ÓëÈÎºÎ·ÃÎÊ²¢·¢£¬ÓÉµ÷ÓÃ·½±£Ö¤¡£
 
-        //    9. é™åˆ¶ä¸å¥‘çº¦
-        //    mark_dirty å¿…é¡»åœ¨å†™ä¹‹å‰ã€‚é¡ºåºï¼šmark_dirty(i) â†’ å†™ã€‚
+        //    9. ÏŞÖÆÓëÆõÔ¼
+        //    mark_dirty ±ØĞëÔÚĞ´Ö®Ç°¡£Ë³Ğò£ºmark_dirty(i) ¡ú Ğ´¡£
 
-        //    é const è¯»ä¹Ÿä¼šæ ‡ dirtyï¼ˆC++ æ— æ³•åŒºåˆ†è¯» / å†™ï¼‰ã€‚çº¯è¯»è¯·ç”¨ const å¼•ç”¨ï¼šconst CFileMapping<T>&cm = m; cm[i]ã€‚
+        //    ·Ç const ¶ÁÒ²»á±ê dirty£¨C++ ÎŞ·¨Çø·Ö¶Á / Ğ´£©¡£´¿¶ÁÇëÓÃ const ÒıÓÃ£ºconst CFileMapping<T>&cm = m; cm[i]¡£
 
-        //    data() åœ¨ COW ä¸‹ç¦ç”¨ LRUã€‚è£¸æŒ‡é’ˆå†™æ— æ³•è·Ÿè¸ªï¼Œå®‰å…¨ä¼˜å…ˆã€‚
+        //    data() ÔÚ COW ÏÂ½ûÓÃ LRU¡£ÂãÖ¸ÕëĞ´ÎŞ·¨¸ú×Ù£¬°²È«ÓÅÏÈ¡£
 
-        //    æ¨¡å¼1 çš„"ä¸è°ƒç”¨ä¸å†™"æ˜¯ç¨‹åºè¯­ä¹‰ã€‚MAP_SHARED çš„ dirty page æœ€ç»ˆä¼šè¢«å†…æ ¸å¼‚æ­¥å†™å›ï¼Œç¨‹åºæ— æ³•å®Œå…¨é˜»æ­¢ã€‚flush() æ˜¯"ç¡®ä¿å·²è½ç›˜"çš„è¯­ä¹‰ã€‚
+        //    Ä£Ê½1 µÄ"²»µ÷ÓÃ²»Ğ´"ÊÇ³ÌĞòÓïÒå¡£MAP_SHARED µÄ dirty page ×îÖÕ»á±»ÄÚºËÒì²½Ğ´»Ø£¬³ÌĞòÎŞ·¨ÍêÈ«×èÖ¹¡£flush() ÊÇ"È·±£ÒÑÂäÅÌ"µÄÓïÒå¡£
 
-        //    switch_to_cow / close_direct å†…éƒ¨ä¼š flushã€‚å¦‚æœç”Ÿæˆé˜¶æ®µæ•°æ®é‡å¾ˆå¤§ï¼Œflush å¯èƒ½è€—æ—¶è¾ƒé•¿ï¼Œå±æ­£å¸¸ã€‚
+        //    switch_to_cow / close_direct ÄÚ²¿»á flush¡£Èç¹ûÉú³É½×¶ÎÊı¾İÁ¿ºÜ´ó£¬flush ¿ÉÄÜºÄÊ±½Ï³¤£¬ÊôÕı³£¡£
 
-        //    actual_count ä¸èƒ½è¶…è¿‡ m_nCount_ï¼ˆopen_direct æ—¶æ˜ å°„çš„å¤§å°ï¼‰ï¼Œå¦åˆ™è¿”å› falseã€‚
+        //    actual_count ²»ÄÜ³¬¹ı m_nCount_£¨open_direct Ê±Ó³ÉäµÄ´óĞ¡£©£¬·ñÔò·µ»Ø false¡£
 
-        //    10. ç¼–è¯‘
+        //    10. ±àÒë
         //    bash
         //    # Linux
         //    g++ - std = c++11 - O2 - pthread main.cpp - o main
 
         //    # Windows(MSVC)
         //    cl / std:c++14 / O2 main.cpp
-        //    - pthread åœ¨ Linux ä¸‹å¿…åŠ ï¼ˆstd::mutex ä¾èµ–ï¼‰ã€‚C++11 å³å¯ï¼Œæ— éœ€ C++17ã€‚
+        //    - pthread ÔÚ Linux ÏÂ±Ø¼Ó£¨std::mutex ÒÀÀµ£©¡£C++11 ¼´¿É£¬ÎŞĞè C++17¡£
 #endif BUBASE_TEST
 
 #endif // !defined(AFX_MDBBASE_H__B2EF1D82_10E5_4C0B_B6EF_A98703B25A7C__INCLUDED_)

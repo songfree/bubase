@@ -213,6 +213,14 @@ bool CGResource::Init(char *confile, CIErrlog* log)
 				return false;
 			}
 			bpugroupinfo.g_nBpuNum = atoi(stmp.c_str());
+			if (bpugroupinfo.g_nBpuNum > MAXBPUNUM)
+			{
+				bpugroupinfo.g_nBpuNum = MAXBPUNUM;
+			}
+			else if (bpugroupinfo.g_nBpuNum < 0)
+			{
+				bpugroupinfo.g_nBpuNum = 0;
+			}
 		}
 		sprintf(tmpchar,"package/head/bpu/bpugroup/%s/endian",bpugroupinfo.g_sBpuGroupName.c_str());
 		if (m_xmlconf.GetNodeValueByPath(tmpchar,true,stmp,true) == NULL)

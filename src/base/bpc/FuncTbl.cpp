@@ -80,7 +80,8 @@ bool CFuncTbl::Select(unsigned int func,S_FUNCINFO_TBL &fn)
 	}
 	fn.cPrio = m_table.m_table[id].cPrio;
 	fn.cServiceFlag = m_table.m_table[id].cServiceFlag;
-	fn.nFuncNo = m_table.m_table[id].nFuncNo;
+	fn.nFuncNo = m_table.m_table[id].nFuncNo; 
+	fn.nBpuGroupIndex = m_table.m_table[id].nBpuGroupIndex;
 	strcpy(fn.sBpuGroupName,m_table.m_table[id].sBpuGroupName);
 	strcpy(fn.sFuncName,m_table.m_table[id].sFuncName);
 	return true;

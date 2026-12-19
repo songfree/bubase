@@ -10,7 +10,9 @@
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
-
+#ifdef DREBBACKTEST
+    #include "HftStruct.h"
+#endif
 
 CDrebMsgThread::CDrebMsgThread()
 {
@@ -95,7 +97,9 @@ void CDrebMsgThread::OnMsgConnectBack(S_BPC_RSMSG &rcvdata)
     }
     m_pDrebApi->RegisterDreb(rcvdata.sMsgBuf->sBpcHead.nIndex, &txlist);
 	m_pDrebApi->Subscribe(rcvdata.sMsgBuf->sBpcHead.nIndex,m_lBcRegister);
-	
+    m_pDrebApi->PoolFree(rcvdata.sMsgBuf);
+    rcvdata.sMsgBuf = NULL;
+    return;
 }
 
 // 函数名: OnMsgDrebAns
@@ -159,6 +163,11 @@ void CDrebMsgThread::OnMsgDrebAns(S_BPC_RSMSG &rcvdata)
 
 void CDrebMsgThread::OnMsgRequest(S_BPC_RSMSG& rcvdata)
 {
+#ifdef DREBBACKTEST
+    S_BPC_RSMSG  backdata;//接收数据结构
+    backdata.sMsgBuf =NULL;
+    S_ORDER_INFO* po = NULL;
+#endif
     switch (rcvdata.sMsgBuf->sDBHead.cCmd)
     {
     case CMD_DPCALL:
@@ -169,16 +178,48 @@ void CDrebMsgThread::OnMsgRequest(S_BPC_RSMSG& rcvdata)
     case CMD_DPPOST:
         m_pLog->LogBin(LOG_DEBUG + 2, __FILE__, __LINE__, "收到请求数据", rcvdata.sMsgBuf->sBuffer, rcvdata.sMsgBuf->sDBHead.nLen);
 //				m_pRes->PutTime();
+#ifdef DREBBACKTEST
 
-// 				//测试代码
-// 				rcvdata.sMsgBuf->sDBHead.cRaflag = 1;
-// 				sprintf(rcvdata.sMsgBuf->sBuffer,"测试bpc直接返回");
-// 				rcvdata.sMsgBuf->sDBHead.nLen = strlen(rcvdata.sMsgBuf->sBuffer);
-// 				rcvdata.sMsgBuf->sDBHead.cZip=0;
-// 				m_pSockMgr->at(rcvdata.sMsgBuf->sBpcHead.nIndex)->SendMsg(rcvdata);
-// 
-// 				return;
-                //放入队列，由消息线程取交易码信息，发给对应的BPU组
+ 		//测试代码    原样返回
+ 		rcvdata.sMsgBuf->sDBHead.cRaflag = 1;
+ 		//sprintf(rcvdata.sMsgBuf->sBuffer,"测试bpc直接返回");
+ 		//rcvdata.sMsgBuf->sDBHead.nLen = strlen(rcvdata.sMsgBuf->sBuffer);
+ 		//rcvdata.sMsgBuf->sDBHead.cZip=0;
+        m_pLog->LogMp(LOG_DEBUG, __FILE__, __LINE__, "回路测试 [%d.%d -%d.%d ] func[%d]", rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_nNodeId, rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_cNodePrivateId, \
+            rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_nSvrMainId, rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_cSvrPrivateId, rcvdata.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo);
+       
+        backdata.sMsgBuf = (PBPCCOMMSTRU)m_pDrebApi->PoolMalloc();
+        if (backdata.sMsgBuf == NULL)
+        {
+            m_pLog->LogMp(LOG_ERROR_FAULT, __FILE__, __LINE__, "分配消息空间出错");
+            m_pDrebApi->SendMsg(rcvdata);
+            return;
+        }
+        memcpy(&backdata.sMsgBuf->sDBHead,&rcvdata.sMsgBuf->sDBHead,DREBHEADLEN);
+        memcpy(backdata.sMsgBuf->sBuffer,rcvdata.sMsgBuf->sBuffer,rcvdata.sMsgBuf->sDBHead.nLen);
+        m_pDrebApi->SendMsg(rcvdata);
+        //解压缩
+        if (!UnzipBuf(*backdata.sMsgBuf))
+        {
+            m_pDrebApi->PoolFree(backdata.sMsgBuf);
+            backdata.sMsgBuf = NULL;
+            return;
+        }
+        po = (S_ORDER_INFO*)backdata.sMsgBuf->sBuffer;
+        backdata.sMsgBuf->sDBHead.cCmd = CMD_DPABC;
+        backdata.sMsgBuf->sDBHead.cRaflag = 0;
+        backdata.sMsgBuf->sDBHead.d_Dinfo.d_nNodeId = 0;
+        backdata.sMsgBuf->sDBHead.d_Dinfo.d_cNodePrivateId = 0;
+        backdata.sMsgBuf->sDBHead.d_Dinfo.d_nSvrMainId = 0;
+        backdata.sMsgBuf->sDBHead.d_Dinfo.d_cSvrPrivateId = 0;
+        backdata.sMsgBuf->sDBHead.d_Dinfo.d_nServiceNo = 9881;    //func
+        backdata.sMsgBuf->sBpcHead.cMsgType = MSG_NODEABC;
+        backdata.sMsgBuf->sDBHead.s_Sinfo.s_nHook = atoi(po->sTxAcc);
+        m_pDrebApi->SendMsg(backdata);
+ 		return; 
+#endif
+        //放入队列，由消息线程取交易码信息，发给对应的BPU组
+        
         m_pPoolData->PushData(rcvdata);
         break;
     default:
@@ -280,7 +321,7 @@ void CDrebMsgThread::MonitorInfo(S_BPC_RSMSG& rcvdata)
         bpunode->SetAttribute("结束连接索引", false, res->g_vBpuGroupInfo[i].g_nEndSocketIndex);
     }
 
-    int len = DREBDATASIZE;
+    int len = BPUDATASIZE;
     if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer, len))
     {
         sprintf(rcvdata.sMsgBuf->sBuffer, "缓冲不足，请下载bpcinfo.txt查看");
@@ -339,7 +380,7 @@ void CDrebMsgThread::MonitorBpu(S_BPC_RSMSG& rcvdata)
         }
     }
 
-    int len = DREBDATASIZE;
+    int len = BPUDATASIZE;
     if (!xmlpack.ToBuffer(rcvdata.sMsgBuf->sBuffer, len))
     {
         sprintf(rcvdata.sMsgBuf->sBuffer, "缓冲不足，请下载bpcbpu.txt查看");
@@ -469,7 +510,7 @@ void CDrebMsgThread::MonitorReport(S_BPC_RSMSG& rcvdata)
         m_pLog->LogMp(LOG_ERROR_FAULT, __FILE__, __LINE__, "分配消息空间出错");
         return;
     }
-    int len = DREBDATASIZE;
+    int len = BPUDATASIZE;
     if (!pXml.ToBuffer(mdata.sMsgBuf->sBuffer, len))
     {
         m_pLog->LogMp(LOG_ERROR, __FILE__, __LINE__, "ToBuffer出错");
@@ -746,7 +787,19 @@ void CDrebMsgThread::MonitorSetBpu(S_BPC_RSMSG& rcvdata)
                 }
                 //更新内存
                 res->g_vBpuGroupInfo[bpuindex].g_nBpuNum = atoi(namevalue.c_str());
-
+                if (res->g_vBpuGroupInfo[bpuindex].g_nBpuNum > MAXBPUNUM)
+                {
+                    res->g_vBpuGroupInfo[bpuindex].g_nBpuNum = MAXBPUNUM;
+                }
+                else if (res->g_vBpuGroupInfo[bpuindex].g_nBpuNum < 0)
+                {
+                    res->g_vBpuGroupInfo[bpuindex].g_nBpuNum = 0;
+                }
+                // Persist the effective limit rather than an out-of-range request.
+                char bpuNumValue[32];
+                sprintf(bpuNumValue, "%d", res->g_vBpuGroupInfo[bpuindex].g_nBpuNum);
+                namevalue = bpuNumValue;
+                
                 if (savemode == 1) //更新配置文件
                 {
                     sprintf(tmpcharconf, "package/head/BPU配置/BPU组/%s/可启动的BPU数", bpugroupname.c_str());

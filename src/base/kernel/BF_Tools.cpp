@@ -4,7 +4,12 @@
 
 #include "BF_Tools.h"
 #include "BF_Zip.h"
+#include "BF_3Des.h"
+#include "BF_Des.h"
 
+
+CBF_Des  g_bfDes;
+CBF_3Des g_bf3Des;
 
 #ifndef _WINDOWS
 //#include <curses.h>  
@@ -1040,3 +1045,237 @@ void CBF_Tools::HEX_2_DSP(const char *hex,char *dsp,int count)
 //    free(unicodeStr);
 //    return utfLen;
 //}
+
+int bf_Des3Buffer(char* pwdbuffer,int pwdbuffersize, const char* des3key)
+{
+    char errmsg[256];
+    if (!g_bf3Des.Des3Buffer(pwdbuffer, pwdbuffersize, des3key, errmsg))
+    {
+        return -1;
+    }
+    return 0;
+}
+int bf_DesBuffer(char* pwdbuffer, int pwdlen, const char* des3key)
+{
+	int len = pwdlen;
+    if (g_bfDes.Encryptchar(pwdbuffer, len, des3key) !=0 )
+    {
+        return -1;
+    }
+    return 0;
+}
+int bf_Des3UncryptBuffer(char* pwdbuffer, int pwdlen, const char* des3key)
+{
+    char errmsg[256];
+    if (!g_bf3Des.UnDes3Buffer(pwdbuffer, pwdlen, des3key, errmsg))
+    {
+        return -1;
+    }
+    return 0;
+}
+int bf_DesUncryptBuffer(char* pwdbuffer, int pwdlen, const char* deskey)
+{
+    int len = pwdlen;
+    if (g_bfDes.UncryptString(pwdbuffer, len, deskey) <=0)
+    {
+        return -1;
+    }
+    return 0;
+}
+#include <cerrno>
+#include <cstddef>
+
+// 头文件中保留这两个声明即可。
+//int Utf8ToGbk(const char* inbuf, int inlen, char* outbuf, int& outlen);
+//int GbkToUtf8(const char* inbuf, int inlen, char* outbuf, int& outlen);
+
+// 输入、输出缓冲区不得重叠。
+// inlen 是输入字节数，通常不包含末尾 '\0'。
+// outlen 调用前必须设为输出缓冲区总容量，包含终止符空间。
+
+#ifdef _WIN32
+
+#include <windows.h>
+#include <exception>
+#include <vector>
+
+static int CodeConvertWin(UINT from, UINT to,
+    const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    const int outCapacity = outlen;
+    outlen = 0;
+
+    if (!inbuf || !outbuf || inlen < 0 || outCapacity <= 0) {
+        if (outbuf && outCapacity > 0)
+            outbuf[0] = '\0';
+        return -1;
+    }
+
+    outbuf[0] = '\0';
+    if (inlen == 0)
+        return 0;
+
+    // 源编码 -> UTF-16，拒绝非法输入。
+    const int wlen = MultiByteToWideChar(
+        from, MB_ERR_INVALID_CHARS,
+        inbuf, inlen, NULL, 0);
+
+    if (wlen <= 0)
+        return -1;
+
+    std::vector<wchar_t> wstr;
+    try {
+        wstr.resize(static_cast<std::size_t>(wlen));
+    }
+    catch (const std::exception&) {
+        return -1;
+    }
+
+    if (MultiByteToWideChar(
+        from, MB_ERR_INVALID_CHARS,
+        inbuf, inlen, wstr.data(), wlen) != wlen) {
+        return -1;
+    }
+
+    // 转 GBK 时禁止近似映射，并检查默认字符替换。
+    // 转 UTF-8 时 lpUsedDefaultChar 必须为 NULL。
+    const DWORD flags = (to == CP_UTF8)
+        ? WC_ERR_INVALID_CHARS
+        : WC_NO_BEST_FIT_CHARS;
+
+    BOOL usedDefault = FALSE;
+    LPBOOL pUsedDefault = (to == CP_UTF8)
+        ? NULL
+        : &usedDefault;
+
+    const int mlen = WideCharToMultiByte(
+        to, flags, wstr.data(), wlen,
+        NULL, 0, NULL, pUsedDefault);
+
+    if (mlen <= 0 || usedDefault)
+        return -1;
+
+    // 预留 '\0'，避免计算 mlen + 1 导致整数溢出。
+    if (mlen >= outCapacity)
+        return -2;
+
+    usedDefault = FALSE;
+
+    if (WideCharToMultiByte(
+        to, flags, wstr.data(), wlen,
+        outbuf, mlen, NULL, pUsedDefault) != mlen ||
+        usedDefault) {
+        outbuf[0] = '\0';
+        return -1;
+    }
+
+    outbuf[mlen] = '\0';
+    outlen = mlen;
+    return 0;
+}
+
+int CBF_Tools::Utf8ToGbk(const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    // 明确使用 936，不依赖系统当前 ANSI 代码页。
+    return CodeConvertWin(
+        CP_UTF8, 936, inbuf, inlen, outbuf, outlen);
+}
+
+int CBF_Tools::GbkToUtf8(const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    return CodeConvertWin(
+        936, CP_UTF8, inbuf, inlen, outbuf, outlen);
+}
+
+#else
+
+#include <iconv.h>
+
+int code_convert(const char* from_charset, const char* to_charset,
+    const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    const int outCapacity = outlen;
+    outlen = 0;
+
+    if (!from_charset || !to_charset || !inbuf || !outbuf ||
+        inlen < 0 || outCapacity <= 0) {
+        if (outbuf && outCapacity > 0)
+            outbuf[0] = '\0';
+        return -1;
+    }
+
+    outbuf[0] = '\0';
+    if (inlen == 0)
+        return 0;
+
+    iconv_t cd = iconv_open(to_charset, from_charset);
+    if (cd == (iconv_t)-1)
+        return -1;
+
+    char* pin = const_cast<char*>(inbuf);
+    char* pout = outbuf;
+
+    std::size_t inLeft = static_cast<std::size_t>(inlen);
+
+    // 给末尾 '\0' 预留一个字节。
+    std::size_t outLeft =
+        static_cast<std::size_t>(outCapacity) - 1;
+
+    int rc = 0;
+
+    const std::size_t converted =
+        iconv(cd, &pin, &inLeft, &pout, &outLeft);
+
+    if (converted == static_cast<std::size_t>(-1)) {
+        rc = (errno == E2BIG) ? -2 : -1;
+    }
+    else if (converted != 0) {
+        // 拒绝不可逆转换，例如默认字符替换。
+        rc = -1;
+    }
+
+    if (rc == 0) {
+        // 冲刷移位状态，也必须检查返回值。
+        const std::size_t flushed =
+            iconv(cd, NULL, NULL, &pout, &outLeft);
+
+        if (flushed == static_cast<std::size_t>(-1)) {
+            rc = (errno == E2BIG) ? -2 : -1;
+        }
+        else if (flushed != 0) {
+            rc = -1;
+        }
+    }
+
+    iconv_close(cd);
+
+    if (rc != 0) {
+        outbuf[0] = '\0';
+        return rc;  // outlen 已初始化为 0。
+    }
+
+    // 已写入字节数最多为 outCapacity - 1，可安全转为 int。
+    outlen = static_cast<int>(pout - outbuf);
+    outbuf[outlen] = '\0';
+    return 0;
+}
+
+int CBF_Tools::Utf8ToGbk(const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    return code_convert(
+        "UTF-8", "GBK", inbuf, inlen, outbuf, outlen);
+}
+
+int CBF_Tools::GbkToUtf8(const char* inbuf, int inlen,
+    char* outbuf, int& outlen)
+{
+    return code_convert(
+        "GBK", "UTF-8", inbuf, inlen, outbuf, outlen);
+}
+
+#endif

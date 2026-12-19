@@ -144,8 +144,9 @@ bool CBpcRun::Init(const char *confile)
 	for (i=0;i<m_pRes.g_vBpuGroupInfo.size();i++)
 	{
 		m_pRes.g_vBpuGroupInfo[i].g_nBeginSocketIndex = nbegin;
-		m_pRes.g_vBpuGroupInfo[i].g_nEndSocketIndex = nbegin+m_pRes.g_vBpuGroupInfo[i].g_nBpuNum;
-		nbegin+=100;
+		// Keep the reserved range fixed so live count changes can use every slot.
+		m_pRes.g_vBpuGroupInfo[i].g_nEndSocketIndex = nbegin + MAXBPUNUM;
+		nbegin += MAXBPUNUM;
 		disthread = new CDispathThread();
 		disthread->m_nBegin = m_pRes.g_vBpuGroupInfo[i].g_nBeginSocketIndex;
 		disthread->m_nEnd = m_pRes.g_vBpuGroupInfo[i].g_nEndSocketIndex;

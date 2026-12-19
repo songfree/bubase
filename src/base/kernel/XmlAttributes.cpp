@@ -19,7 +19,11 @@ CXmlAttributes::CXmlAttributes()
 CXmlAttributes::~CXmlAttributes()
 {
 	Clear();
-	DeleteAllAttribute();
+	if (m_index != NULL)
+	{
+		delete m_index;
+		m_index = NULL;
+	}
 }
 CXmlAttribute * CXmlAttributes::AddAttribute(std::string attrname, bool isTransSign, std::string attrvlaue, bool isTransValue)
 {
@@ -42,6 +46,10 @@ CXmlAttribute * CXmlAttributes::AddAttribute(std::string attrname, bool isTransS
 	{
 		m_pFirstAttribute = pattr;
 		m_pEndAttribute = pattr;
+	}
+	if (m_bIsUseIndex)
+	{
+		m_index->Insert(pattr);
 	}
 	return pattr;
 }
@@ -234,7 +242,16 @@ bool CXmlAttributes::DeleteAttribute(std::string attrname, bool isTransSign)
 		m_index->Delete(pattr);
 		DeleteAttributePoint(pattr);
 		delete pattr;
-		pattr = NULL;
+		pattr = m_pFirstAttribute;
+		while (pattr != NULL)
+		{
+			if (aname.compare(pattr->GetAttrName(false))==0)
+			{
+				m_index->Insert(pattr);
+				break;
+			}
+			pattr = pattr->getNextSibling();
+		}
 		return true;
 	}
 	else

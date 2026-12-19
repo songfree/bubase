@@ -312,19 +312,21 @@ int CBF_LogClient::LogBin(int level, const char *filename, int line,const char *
 #ifdef _ENGLISH_
 	sprintf(data->data,"TITLE[%s]\n[",title);
 	
-	data->datalen = msglen+ttlen+9;
+	data->datalen = msglen+ttlen+9;		
+    if (data->datalen > LOG_BUFFERSIZE)
+    {
+        data->datalen = LOG_BUFFERSIZE;
+    }
+    memcpy(data->data + ttlen + 9, msg, data->datalen - ttlen - 9);
 #else
 	sprintf(data->data,"БъЬт[%s]\n[",title);
 	data->datalen = msglen+ttlen+8;
+    if (data->datalen > LOG_BUFFERSIZE)
+    {
+        data->datalen = LOG_BUFFERSIZE;
+    }
+    memcpy(data->data + ttlen + 8, msg, data->datalen - ttlen - 8);
 #endif
-	
-	if (data->datalen >LOG_BUFFERSIZE)
-	{
-		data->datalen = LOG_BUFFERSIZE;
-	}
-	
-	memcpy(data->data+ttlen+8,msg,data->datalen-ttlen-8);
-
 	m_pQueue.PushData((char *)data);
 	
 	return 0;

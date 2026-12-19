@@ -282,14 +282,18 @@ public:
     }
     int GetDataCount()
     {
-        CBF_PMutex pp(&m_mutex);//主要是有可能多个线程同时写入
-        return m_qLogList.size();
+        m_pEvent.Lock();
+        int ret = m_qLogList.size();
+        m_pEvent.UnLock();
+        return ret;
     }
 
     void Clear()
     {
-        CBF_PMutex pp(&m_mutex);
+        m_pEvent.Lock();
         m_qLogList.clear();
+        m_pEvent.UnLock();
+        return;
     }
 private:
     typedef typename std::deque<Record> T_LOGQUEUE;//队列

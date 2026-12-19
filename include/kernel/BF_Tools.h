@@ -235,7 +235,7 @@ public:
 	// 描述  : 转换为大写字符
 	static void ToUpper(char *lowerchar);
 
-	static int gbk2utf8(char* desStr, const char* srcStr, int desStrsize);
+	//static int gbk2utf8(char* desStr, const char* srcStr, int desStrsize);
 
 	CBF_Tools();
 	virtual ~CBF_Tools();
@@ -251,6 +251,10 @@ private:
 	static bool IsNumberData(char *c,unsigned int jz);
 
 	static unsigned int  m_sReverseMode;//本机字节序 0未知 1 BE   2LE
+
+public:
+    static int Utf8ToGbk(const char* inbuf, int inlen, char* outbuf, int& outlen);
+    static int GbkToUtf8(const char* inbuf, int inlen, char* outbuf, int& outlen);
 };
 
 extern "C"

@@ -233,6 +233,9 @@ private:
 	// 返回  : virtual int 
 	// 描述  : 线程运行方法，若此方法返回，则线程自动终止
 	virtual int Run(); 
+
+    // 日志线程批量刷新普通报文：64 条或 100ms；错误日志、轮转、退出仍及时刷新。
+    void FlushLogFiles();
 };
 
 #endif // !defined(AFX_BF_COMMDATALOG_H__9F3DE176_FE0E_4392_93D4_725085721538__INCLUDED_)

@@ -710,7 +710,7 @@ void CLinkThread::OnRecv(int conindex)
 	int i=0;
 	char tmpchar[200];
 	ret = m_pSockMgr->at(conindex)->OnRecv();	
-	if (ret<=0)
+	if (ret < 0)
 	{
 		if (m_pSockMgr->at(conindex)->m_nRcvBufLen ==  DREBBUFSIZE)
 		{

@@ -71,5 +71,6 @@ void CSendQueue::DeleteSend(RDQUEUE::iterator data)
 void CSendQueue::Clear()
 {
 	m_qSendData.datas.clear();
+	m_nNeedSendNum = 0;
 }
 

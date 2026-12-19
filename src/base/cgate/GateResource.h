@@ -98,11 +98,14 @@ public:
 	int   g_nEncryptFlag;  //发给客户端的数据是否加密
     int   g_nFilterQuo;   //是否过滤过期的行情  行情时间或序号小的不再发送
 	int   g_nSendQueThreadNum;        //行情发送线程数
-
+    int   g_nMsgProcThreadNum;        //aio消息处理线程数
 	int   g_nQuoSubScribe;//是否行情订阅   0不用订阅  1需订阅
 
     int   g_nCloseBc;//关闭连接是否发送广播至总线
     int   g_nCloseBcFunc;//关闭连接发送广播至总线的交易码
+
+    int   g_nLoginFunc;//登录的交易码，只有当应答返回为成功时，才置此连接为CHECKFLAG_NORMAL  0为不检查直接置为CHECKFLAG_NORMAL
+    
 
 	//std::vector<int>  g_lBCFuncList;//广播配置 需要向总线订阅的广播
     CTbl_BcInfo    g_lBCFuncList;    //广播配置 需要向总线订阅的广播

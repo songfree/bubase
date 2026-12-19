@@ -190,7 +190,7 @@ bool CBF_ProcessMgr::StartProcess(S_PROCESS_NODE *pPrgNode,char *errmsg,bool noC
 		_exit(0);
 		return false;
 	}
-	else if (pid>0)
+	else if (pid>0)	   //这里只说明启动正常，没说启动程序一定成功，成不成功后面的有检查会自动再次启动
 	{
 		pPrgNode->pid = pid;
 		pPrgNode->status = "正常";

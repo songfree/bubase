@@ -67,9 +67,9 @@ void* CBF_Thread::_ThreadProc(void* pParam)
 		}
 		pThread->ExitThreadInstance();
 	}
-	pThread->m_hThread = (THREAD_HANDLE)0;
 	pThread->m_tThreadEndTime = pThread->m_pDateTime.Gettimeofday();
 	pThread->m_nThreadId = 0;
+	pThread->m_hThread = (THREAD_HANDLE)0;
 	return NULL;
 }
 
@@ -91,10 +91,9 @@ bool CBF_Thread::Join()
 		return true;
 	}
 #ifdef _WINDOWS
-	return (WaitForSingleObject(hThread,INFINITE) != 0);
+	return (WaitForSingleObject(hThread,INFINITE) == 0);
 #else
 	return (pthread_join(hThread, NULL) == 0);
-
 #endif
 }
 
@@ -123,7 +122,8 @@ bool CBF_Thread::CreateThread()
 	pthread_attr_t attr;
 	pthread_attr_init (&attr);
 	pthread_attr_setscope (&attr, PTHREAD_SCOPE_SYSTEM);
-	pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED);
+	// Join() and StopLog()/Stop() require a joinable pthread.
+	pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_JOINABLE);
 	if((pthread_create(&m_hThread,&attr,_ThreadProc, this)) == 0)
 	{
 		ret=true;//创建成功

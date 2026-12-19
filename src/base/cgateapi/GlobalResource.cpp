@@ -91,7 +91,10 @@ bool CGlobalResource::Init(const char *apixml)
 		g_nZipFlag=1;
 	}
 
-	if (g_pXml.GetNodeValueByPath("/package/head/public/logsize",false,g_nMaxLogSize) == NULL)
+    if (g_nZipFlag < 0 || g_nZipFlag > 2)
+        g_nZipFlag = 1;
+    g_pLog.LogMp(LOG_PROMPT, __FILE__, __LINE__, "compress[%d]: 0=off 1=adaptive 2=forced", g_nZipFlag);
+    if (g_pXml.GetNodeValueByPath("/package/head/public/logsize",false,g_nMaxLogSize) == NULL)
 	{
 		g_nMaxLogSize = 0;
 	}

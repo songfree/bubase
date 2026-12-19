@@ -327,6 +327,18 @@ int main(int argc, char* argv[])
 	Signal_proc(SIGBUS, sig_int); // 10,7,10  Bus error (bad memory access)
 	signal(SIGCLD,SIG_IGN);  // -,-,18   A synonym for SIGCHLD
 #endif	
+
+    // stop、日志设置等控制命令已在上面处理，不竞争正在运行实例的锁。
+    // POSIX 的 fcntl 记录锁不会由 fork 子进程继承，因此后台模式必须由子进程加锁。
+    // 前台和后台统一以此锁判断单实例；不依赖可能因异常退出而残留的共享内存运行标志。
+    if (!pShare.Lock())
+    {
+        printf("无法取得bfcgate实例锁，同一目录可能已有实例运行，errno=%d\n", errno);
+        return -1;
+    }
+    // 锁覆盖初始化、epoch 更新、运行及 OnStop；不要在 Init 成功后提前 Unlock。
+    // main 返回时 pShare 析构关闭文件描述符；进程异常退出时由操作系统释放锁。
+    printf("已取得bfcgate实例锁，开始启动!\n");
  	//将PID写入到文件中
 	strcat(shmname,".pid");
 	FILE *fp = fopen(shmname,"w");

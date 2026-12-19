@@ -146,7 +146,7 @@ int main(int argc, char* argv[])
 {
 
 	memset(g_VERSION,0,sizeof(g_VERSION));
-	sprintf(g_VERSION,"2.0.6 %s",__DATE__);
+	sprintf(g_VERSION,"3.0.0 %s",__DATE__);
 	
 	CBF_Tools::GetModuleNamePath(argv,g_pDreb.g_Vars.g_curentpath,g_pDreb.g_Vars.g_modulepath,g_pDreb.g_Vars.g_modulename);
 
@@ -181,7 +181,7 @@ int main(int argc, char* argv[])
 #endif
 	
 
-	g_pExitFlag = (char *)pShare.Open(shmname,sizeof(S_SHM_PUBLIC)+5);
+	g_pExitFlag = (char *)pShare.Open(shmname,sizeof(S_SHM_PUBLIC)+8);
 	if (g_pExitFlag == NULL)
 	{
 		printf("打开共享内存错\n");
@@ -270,33 +270,6 @@ int main(int argc, char* argv[])
 	{
 		sprintf(confile,"%s","bfdreb.xml");
 	}
-// 	if (g_pExitFlag[0]  == 1)
-// 	{
-// 		printf("程序正在运行，请先停止!\n");
-// 		return -1;
-// 	}
-// 	else
-// 	{
-// 		printf("无程序正在运行，开始启动!\n");
-// 	}
-	if (!isRunFront) 
-	{
-		if (g_pExitFlag[0]  == 1)
-		{
-			printf("程序正在运行，请先停止!\n");
-			return -1;
-		}
-		else
-		{
-			printf("无程序正在运行，开始启动!\n");
-		}
-	}
-	else //在前台运行，不用判断共享内存标志
-	{
-		printf("开始启动!\n");
-	}
-	
-
 #ifndef _WINDOWS
 	//在unix下在后台运行
 	int ret;
@@ -306,7 +279,13 @@ int main(int argc, char* argv[])
 	signal(SIGTSTP,SIG_IGN);
 	if (!isRunFront)
 	{
-		if ( (ret=fork()) != 0) 
+		ret = fork();
+		if (ret < 0)
+		{
+			printf("创建bfdreb后台进程失败，errno=%d\n", errno);
+			return -1;
+		}
+		if (ret > 0)
 		{
 			exit(0);
 		}
@@ -329,6 +308,18 @@ int main(int argc, char* argv[])
 	Signal_proc(SIGBUS, sig_int); // 10,7,10  Bus error (bad memory access)
 	signal(SIGCLD,SIG_IGN);  // -,-,18   A synonym for SIGCHLD
 #endif	
+
+	// stop、日志设置等控制命令已在上面处理，不竞争正在运行实例的锁。
+	// POSIX 的 fcntl 记录锁不会由 fork 子进程继承，因此后台模式必须由子进程加锁。
+	// 前台和后台统一以此锁判断单实例；不依赖可能因异常退出而残留的共享内存运行标志。
+	if (!pShare.Lock())
+	{
+		printf("无法取得bfdreb实例锁，同一目录可能已有实例运行，errno=%d\n", errno);
+		return -1;
+	}
+	// 锁覆盖初始化、epoch 更新、运行及 OnStop；不要在 Init 成功后提前 Unlock。
+	// main 返回时 pShare 析构关闭文件描述符；进程异常退出时由操作系统释放锁。
+	printf("已取得bfdreb实例锁，开始启动!\n");
 
 	//将PID写入到文件中
 	strcat(shmname,".pid");

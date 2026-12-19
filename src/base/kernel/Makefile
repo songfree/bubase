@@ -24,8 +24,11 @@ libbf_kernel.a: $(OBJL)
 	ar rv $@ $(OBJL)
 	mv $@ $(HOME)/lib
 libbf_kernel.so: $(OBJL)
-	g++ $(CPPFLAGS) $(CPPDEFS) -shared $(OBJL) -L$(HOME)/lib  -lpthread -ldl -lrt -o $@
+	g++ $(CPPFLAGS) $(CPPDEFS) -shared $(OBJL) -L$(HOME)/lib  -lpthread -ldl -o $@
 	mv $@ $(HOME)/lib
+
+# DES 核心是本编译单元私有源码，不链接外部加密库。
+BF_DesEncrypt.o: BF_DesCore.h
 
 clean:
 	rm -f *.o

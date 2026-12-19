@@ -28,7 +28,7 @@ bool CSocketMgr::Init(CGResource *res,CBF_BufferPool *pool)
 {
 	int num;
 	//bpu侦听2+BPU连接accept=30，然后每个bpu组为100个连接
-	num = 31+res->g_vBpuGroupInfo.size()*100;
+	num = 31 + res->g_vBpuGroupInfo.size() * MAXBPUNUM;
 	
 	for (int i=0;i<num;i++)
 	{

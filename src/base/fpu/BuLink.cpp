@@ -99,7 +99,7 @@ long CBuLink::GetThreadShareSerial()
 	if (IsSocketEvent(5))
 	{
 		ret = OnRecv(&data);
-		if (ret <=0)
+		if (ret < 0)
 		{
 			m_pLog->LogMp(LOG_PROMPT,__FILE__,__LINE__,"连接有事件但无数据，关闭连接 [%d]",ret);
 			OnClose("连接有事件但无数据，关闭连接");
@@ -595,7 +595,7 @@ int CBuLink::OnRecv(S_BF_RSMSG_FPC *data)
 	{
 		//包头未接收完
 		ret = m_tcpSocket.Receive(sRcvBuffer+nRcvBufLen,BFBUFSIZE-nRcvBufLen);
-		if (ret <= 0)
+		if (ret < 0)
 		{
 			return ret;
 		}
